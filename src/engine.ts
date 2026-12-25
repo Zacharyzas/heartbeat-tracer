@@ -1,10 +1,12 @@
 import { median } from './signal/dsp';
+import { BreathingEstimator, MIN_BREATH_S } from './signal/breathing';
 import { FlowMap } from './signal/flowMap';
 import { HeartRateEstimator, WINDOW_S, type Wave } from './signal/heartRate';
 import { Magnifier } from './signal/magnify';
 import { COPY, findProblem, qualityScore, type Conditions, type Status } from './signal/quality';
 import { openCamera } from './vision/camera';
 import { FaceTracker } from './vision/faceTracker';
+import { ShoulderTracker } from './vision/shoulders';
 import { OVAL, type Point } from './vision/regions';
 import { FaceSampler, type FaceSample } from './vision/sampler';
 
@@ -16,6 +18,10 @@ export interface Reading {
   quality: number;
   /** Only ever a number while the signal is good. */
   bpm: number | null;
+  /** Breaths per minute, or null while unclear. */
+  breaths: number | null;
+  /** Why there is no breathing rate yet. */
+  breathNote: string;
 }
 
 export interface Frame {
@@ -40,6 +46,8 @@ export class Engine {
   /** Pulse Mirror strength, 0.25..2 */
   strength = 1;
   private readonly heart = new HeartRateEstimator(3);
+  private readonly breathing = new BreathingEstimator();
+  private readonly shoulders = new ShoulderTracker();
   private tracker: FaceTracker | null = null;
   private loading: Promise<FaceTracker> | null = null;
 
@@ -47,7 +55,7 @@ export class Engine {
   frame: Frame | null = null;
   frameId = 0;
   wave: Wave | null = null;
-  reading: Reading = { status: 'no-face', ...COPY['no-face'], quality: 0, bpm: null };
+  reading: Reading = { status: 'no-face', ...COPY['no-face'], quality: 0, bpm: null, breaths: null, breathNote: '' };
   running = false;
   onLost: (message: string) => void = () => {};
 
@@ -104,6 +112,7 @@ export class Engine {
   }
 
   private clear(): void {
+    this.resetBreathing();
     this.heart.reset();
     this.sampler.reset();
     this.magnifier.reset();
@@ -115,6 +124,11 @@ export class Engine {
     this.lastSnr = -20;
     this.beatAnchor = null;
     this.publish('no-face');
+  }
+
+  private resetBreathing(): void {
+    this.breathing.reset();
+    this.shoulders.reset();
   }
 
   private schedule(): void {
@@ -141,7 +155,12 @@ export class Engine {
     }
     const quality = qualityScore(status, this.lastSnr, this.heart.filled);
     if (status === 'good' && quality >= 85) title = 'Excellent signal';
-    this.reading = { status, title, hint, quality, bpm: status === 'good' ? bpm : null };
+    const usable = status === 'good' || status === 'measuring' || status === 'weak';
+    const breaths = usable ? this.breathing.rate : null;
+    const wait = Math.ceil(MIN_BREATH_S + 4 - this.breathing.filled);
+    const breathNote =
+      breaths !== null ? '' : !usable ? 'Waiting for a steady picture' : wait > 0 ? `Measuring, about ${wait} s` : 'Not clear yet. Keep your shoulders in view.';
+    this.reading = { status, title, hint, quality, bpm: status === 'good' ? bpm : null, breaths, breathNote };
   }
 
   private step(t: number): void {
@@ -164,6 +183,7 @@ export class Engine {
         this.heart.reset();
         this.flow.reset();
         this.sampler.reset();
+        this.resetBreathing();
         this.nose = [];
         this.publish(findProblem({ face: false, frameLuma: this.frameLuma } as Conditions)!);
       }
@@ -180,7 +200,9 @@ export class Engine {
     if (cond.motion > 0.16) {
       this.heart.reset();
       this.flow.reset();
+      this.resetBreathing();
     }
+    this.breathing.push(t, faceHeight(landmarks), this.shoulders.step(this.video, landmarks));
     this.heart.push(t, sample.regions);
     this.magnifier.push(t, sample.cells, sample.coverage, problem ? null : this.reading.bpm, this.strength);
     this.flow.push(t, sample.cells, sample.coverage);
@@ -269,6 +291,13 @@ export class Engine {
   get lastGood(): TimedBpm | null {
     return this.good[this.good.length - 1] ?? null;
   }
+}
+
+/** Vertical position in face widths, averaged over points on the skull (not the jaw or lips) to cancel jitter. */
+function faceHeight(p: Point[]): number {
+  const rigid = [10, 151, 9, 8, 168, 6, 197, 195, 5, 33, 263, 133, 362, 127, 356, 234, 454, 93, 323];
+  const w = Math.hypot(p[454].x - p[234].x, p[454].y - p[234].y) || 1;
+  return rigid.reduce((s, i) => s + p[i].y, 0) / rigid.length / w;
 }
 
 export const now = (): number => performance.now() / 1000;

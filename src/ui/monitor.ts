@@ -37,6 +37,7 @@ export class MonitorView implements View {
          <h1 class="readout-label">Heart rate</h1>
          <div class="bpm" aria-live="off"><span class="bpm-number">––</span><span class="bpm-unit">BPM</span></div>
          <div class="quality-slot"></div>
+         <div class="breaths"><h2>Breathing</h2><p><span class="breaths-number"></span> <span class="breaths-note"></span></p></div>
        </div>
      </div>
      <figure class="trace"><figcaption>Pulse</figcaption><canvas aria-label="Live pulse waveform" role="img"></canvas></figure>`,
@@ -46,6 +47,8 @@ export class MonitorView implements View {
   private readonly bpm = $(this.el, '.bpm');
   private readonly slot = $(this.el, '.monitor-stage');
   private readonly note = $(this.el, '.stage-note');
+  private readonly breaths = $(this.el, '.breaths-number');
+  private readonly breathsNote = $(this.el, '.breaths-note');
   private readonly gain = $(this.el, '.gain');
   private readonly mapNote = $(this.el, '.map-note');
   private readonly compare = $<HTMLInputElement>(this.el, '.compare');
@@ -94,6 +97,8 @@ export class MonitorView implements View {
   update(now: number): void {
     const { reading } = this.engine;
     setText(this.number, reading.bpm === null ? '––' : String(Math.round(reading.bpm)));
+    setText(this.breaths, reading.breaths === null ? '' : String(Math.round(reading.breaths)));
+    setText(this.breathsNote, reading.breaths === null ? reading.breathNote : 'breaths per minute');
     this.bpm.classList.toggle('empty', reading.bpm === null);
     this.bpm.style.setProperty('--beat', this.engine.beatLevel(now).toFixed(3));
     const blocked = !['good', 'measuring', 'weak'].includes(reading.status);
