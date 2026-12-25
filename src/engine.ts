@@ -1,4 +1,5 @@
 import { median } from './signal/dsp';
+import { FlowMap } from './signal/flowMap';
 import { HeartRateEstimator, WINDOW_S, type Wave } from './signal/heartRate';
 import { Magnifier } from './signal/magnify';
 import { COPY, findProblem, qualityScore, type Conditions, type Status } from './signal/quality';
@@ -33,6 +34,9 @@ export class Engine {
   readonly video = document.createElement('video');
   readonly sampler = new FaceSampler();
   readonly magnifier = new Magnifier();
+  readonly flow = new FlowMap();
+  /** The flow map is the heaviest step, so it only runs while it is on screen. */
+  mapping = false;
   /** Pulse Mirror strength, 0.25..2 */
   strength = 1;
   private readonly heart = new HeartRateEstimator(3);
@@ -103,6 +107,7 @@ export class Engine {
     this.heart.reset();
     this.sampler.reset();
     this.magnifier.reset();
+    this.flow.reset();
     this.frame = null;
     this.wave = null;
     this.nose = [];
@@ -157,6 +162,7 @@ export class Engine {
       this.wave = null;
       if (t - this.faceSeen > 0.4) {
         this.heart.reset();
+        this.flow.reset();
         this.sampler.reset();
         this.nose = [];
         this.publish(findProblem({ face: false, frameLuma: this.frameLuma } as Conditions)!);
@@ -171,9 +177,14 @@ export class Engine {
     const problem = findProblem(cond);
 
     // A big jump puts the old samples beyond repair; small ones the algorithm can absorb.
-    if (cond.motion > 0.16) this.heart.reset();
+    if (cond.motion > 0.16) {
+      this.heart.reset();
+      this.flow.reset();
+    }
     this.heart.push(t, sample.regions);
     this.magnifier.push(t, sample.cells, sample.coverage, problem ? null : this.reading.bpm, this.strength);
+    this.flow.push(t, sample.cells, sample.coverage);
+    if (this.mapping && !problem && this.reading.bpm !== null) this.flow.update(this.reading.bpm, sample.coverage);
 
     if (this.frameId % 3 === 0) this.wave = this.heart.wave();
     if (t < this.nextEstimate) {

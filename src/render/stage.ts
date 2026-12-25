@@ -14,7 +14,7 @@ uniform sampler2D video;
 uniform sampler2D cells;
 uniform sampler2D mask;
 uniform mat3 toCrop;
-uniform float effect;   // 0 camera, 1 pulse mirror
+uniform float effect;   // 0 camera, 1 pulse mirror, 2 pulse strength map
 uniform float split;    // left of this screen position stays untouched
 
 float skin(vec2 c) {
@@ -25,6 +25,16 @@ float skin(vec2 c) {
   return smoothstep(0.15, 0.95, s / 9.0);
 }
 
+vec3 heat(float v) {
+  vec3 a = vec3(0.13, 0.10, 0.34);
+  vec3 b = vec3(0.56, 0.12, 0.38);
+  vec3 c = vec3(1.00, 0.35, 0.24);
+  vec3 d = vec3(1.00, 0.86, 0.55);
+  if (v < 0.35) return mix(a, b, v / 0.35);
+  if (v < 0.7) return mix(b, c, (v - 0.35) / 0.35);
+  return mix(c, d, (v - 0.7) / 0.3);
+}
+
 void main() {
   vec3 rgb = texture2D(video, uv).rgb;
   vec2 c = (toCrop * vec3(uv, 1.0)).xy;
@@ -32,12 +42,23 @@ void main() {
   // The picture is shown mirrored, so screen x = 1 - uv.x.
   if (effect > 0.5 && inside && 1.0 - uv.x >= split) {
     vec4 cell = texture2D(cells, c);
-    rgb += (cell.rgb - 128.0 / 255.0) * 0.5 * skin(c);
+    if (effect < 1.5) {
+      rgb += (cell.rgb - 128.0 / 255.0) * 0.5 * skin(c);
+    } else {
+      float o = 0.6 / 24.0;
+      vec4 m = cell * 0.4 + 0.15 * (texture2D(cells, c + vec2(o, 0.0)) + texture2D(cells, c - vec2(o, 0.0))
+        + texture2D(cells, c + vec2(0.0, o)) + texture2D(cells, c - vec2(0.0, o)));
+      if (m.a > 0.01) {
+        float light = dot(rgb, vec3(0.299, 0.587, 0.114));
+        // Keep some of the face's own shading so features stay readable under the colour.
+        rgb = mix(rgb, heat(m.r / m.a) * (0.55 + 0.75 * light), 0.85 * skin(c) * m.a);
+      }
+    }
   }
   gl_FragColor = vec4(rgb, 1.0);
 }`;
 
-export type StageMode = 'live' | 'mirror';
+export type StageMode = 'live' | 'mirror' | 'map';
 
 function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader {
   const s = gl.createShader(type)!;
@@ -128,11 +149,11 @@ export class Stage {
   private loadEffect(w: number, h: number): void {
     const { gl, engine, uniforms } = this;
     const { frame } = engine;
-    const on = frame !== null && this.mode !== 'live';
-    gl.uniform1f(uniforms.effect, on ? 1 : 0);
+    const on = frame !== null && (this.mode === 'mirror' || (this.mode === 'map' && engine.reading.bpm !== null));
+    gl.uniform1f(uniforms.effect, !on ? 0 : this.mode === 'mirror' ? 1 : 2);
     if (!on) return;
     gl.activeTexture(gl.TEXTURE1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID, GRID, 0, gl.RGBA, gl.UNSIGNED_BYTE, engine.magnifier.bytes);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID, GRID, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.mode === 'mirror' ? engine.magnifier.bytes : engine.flow.bytes);
     gl.activeTexture(gl.TEXTURE2);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, engine.sampler.maskCanvas);
     const { a, b, c, d, e, f } = frame.sample.toCrop;

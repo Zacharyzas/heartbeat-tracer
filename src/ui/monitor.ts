@@ -7,6 +7,7 @@ import { QualityMeter } from './meter';
 const MODES: { id: StageMode; label: string }[] = [
   { id: 'live', label: 'Camera' },
   { id: 'mirror', label: 'Pulse Mirror' },
+  { id: 'map', label: 'Blood flow' },
 ];
 
 export class MonitorView implements View {
@@ -25,6 +26,11 @@ export class MonitorView implements View {
              <label class="check"><input type="checkbox" class="compare" /> Compare</label>
              <output class="gain"></output>
            </div>
+           <div class="mode-panel" data-for="map">
+             <span>Pulse strength</span>
+             <span class="legend"><span>Weak</span><i></i><span>Strong</span></span>
+             <output class="map-note"></output>
+           </div>
          </div>
        </div>
        <div class="readout">
@@ -41,6 +47,7 @@ export class MonitorView implements View {
   private readonly slot = $(this.el, '.monitor-stage');
   private readonly note = $(this.el, '.stage-note');
   private readonly gain = $(this.el, '.gain');
+  private readonly mapNote = $(this.el, '.map-note');
   private readonly compare = $<HTMLInputElement>(this.el, '.compare');
   private readonly meter: QualityMeter;
   private readonly wave: Waveform;
@@ -65,6 +72,7 @@ export class MonitorView implements View {
   private setMode(mode: StageMode): void {
     this.mode = mode;
     this.stage.mode = mode;
+    this.engine.mapping = mode === 'map';
     this.stage.split = mode === 'mirror' && this.compare.checked ? 0.5 : 0;
     this.el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.mode === mode)),
@@ -80,6 +88,7 @@ export class MonitorView implements View {
   hide(): void {
     this.stage.mode = 'live';
     this.stage.split = 0;
+    this.engine.mapping = false;
   }
 
   update(now: number): void {
@@ -94,6 +103,7 @@ export class MonitorView implements View {
       const text = reading.bpm === null ? 'Waiting for a clean pulse' : `Amplified ${Math.round(this.engine.magnifier.gain)}×`;
       setText(this.gain, text);
     }
+    if (this.mode === 'map') setText(this.mapNote, reading.bpm === null ? 'Waiting for a clean pulse' : '');
     this.meter.update();
     this.wave.draw(now);
   }
