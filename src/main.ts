@@ -4,6 +4,7 @@ import './styles.css';
 import { Engine, now } from './engine';
 import { Stage } from './render/stage';
 import { $, el, type View } from './ui/dom';
+import { CalmView } from './ui/calm';
 import { MonitorView } from './ui/monitor';
 import { WelcomeView } from './ui/welcome';
 
@@ -27,6 +28,7 @@ function boot(): void {
   const welcome = new WelcomeView(engine, () => route());
   const pages: Record<string, { label: string; view: View }> = {
     monitor: { label: 'Monitor', view: new MonitorView(engine, stage) },
+    calm: { label: 'Calm Before the Test', view: new CalmView(engine, stage) },
   };
   const nav = $(header, 'nav');
   for (const [id, { label }] of Object.entries(pages)) {

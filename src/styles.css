@@ -138,3 +138,33 @@ input[type='checkbox'] { accent-color: var(--artery); width: 18px; height: 18px;
   * { transition: none !important; }
   .bpm { --beat: 0 !important; }
 }
+
+/* Calm Before the Test */
+.calm { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 2rem; max-width: 1360px; width: 100%; margin: 0 auto; }
+.calm-main { position: relative; display: grid; place-items: center; min-height: min(640px, calc(100dvh - 160px)); }
+.orb { grid-area: 1 / 1; width: min(100%, 100dvh - 170px, 640px); aspect-ratio: 1; }
+.calm-text { grid-area: 1 / 1; z-index: 1; text-align: center; max-width: 480px; padding: 1rem; display: grid; justify-items: center; }
+.calm h1 { font-size: clamp(2rem, 4vw, 3.4rem); }
+.calm-sub { color: var(--muted); font-size: 1.15rem; margin: 1rem 0 1.5rem; max-width: 40ch; }
+.calm[data-step='breathe'] h1 { font-size: clamp(1.7rem, 3vw, 2.5rem); }
+.calm[data-step='breathe'] .calm-sub { font: 600 2.5rem/1 var(--display); color: var(--vein); margin: .9rem 0; }
+.calm[data-step='result'] .orb { display: none; }
+.calm-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; min-height: 48px; }
+.calm-result { display: flex; align-items: center; gap: 2rem; margin-bottom: 1.5rem; }
+.calm-result span { color: var(--muted); }
+.calm-result strong { display: block; font: 700 clamp(4rem, 8vw, 6.5rem)/1 var(--display); letter-spacing: -.03em; }
+.calm-result .after { color: var(--vein); }
+.calm-result svg { width: 56px; fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.calm[data-step='result'] .calm-text { max-width: 640px; }
+.calm-chart { width: min(560px, 100%); margin: 0 0 1.75rem; }
+.calm-chart svg { width: 100%; display: block; }
+.calm-chart path { fill: none; stroke: var(--artery); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.calm-chart line { stroke: var(--line); }
+.calm-chart text { fill: var(--muted); font: 13px var(--body); }
+.calm-chart figcaption { color: var(--muted); font-size: .9rem; margin-top: .4rem; }
+.calm-side { align-self: end; padding-bottom: 1rem; }
+.calm-meter { margin-top: 1rem; min-height: 5.5rem; font-size: .95rem; }
+@media (max-width: 860px) {
+  .calm { grid-template-columns: 1fr; }
+  .calm-side { max-width: 260px; }
+}

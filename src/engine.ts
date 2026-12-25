@@ -30,7 +30,7 @@ export interface Frame {
   sample: FaceSample;
 }
 
-interface TimedBpm {
+export interface TimedBpm {
   t: number;
   bpm: number;
 }
@@ -286,6 +286,11 @@ export class Engine {
   averageBpm(from: number, to: number, min = 6): number | null {
     const v = this.good.filter((g) => g.t >= from && g.t <= to).map((g) => g.bpm);
     return v.length >= min ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
+
+  /** Good readings taken since a moment in time. */
+  readingsSince(from: number): readonly TimedBpm[] {
+    return this.good.filter((g) => g.t >= from);
   }
 
   get lastGood(): TimedBpm | null {
