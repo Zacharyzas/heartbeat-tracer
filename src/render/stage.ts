@@ -1,5 +1,5 @@
 import type { Engine } from '../engine';
-import { CROP, type Affine } from '../vision/sampler';
+import { CROP, GRID } from '../vision/sampler';
 import { OVAL, pick, skinPolygons, type Point } from '../vision/regions';
 
 const VERT = `
@@ -8,14 +8,36 @@ varying vec2 uv;
 void main() { uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5); gl_Position = vec4(p, 0.0, 1.0); }`;
 
 const FRAG = `
-precision mediump float;
+precision highp float;
 varying vec2 uv;
 uniform sampler2D video;
+uniform sampler2D cells;
+uniform sampler2D mask;
+uniform mat3 toCrop;
+uniform float effect;   // 0 camera, 1 pulse mirror
+uniform float split;    // left of this screen position stays untouched
+
+float skin(vec2 c) {
+  float s = 0.0;
+  for (int i = -1; i <= 1; i++)
+    for (int j = -1; j <= 1; j++)
+      s += texture2D(mask, c + vec2(float(i), float(j)) * 0.02).r;
+  return smoothstep(0.15, 0.95, s / 9.0);
+}
+
 void main() {
-  gl_FragColor = vec4(texture2D(video, uv).rgb, 1.0);
+  vec3 rgb = texture2D(video, uv).rgb;
+  vec2 c = (toCrop * vec3(uv, 1.0)).xy;
+  bool inside = c.x > 0.0 && c.x < 1.0 && c.y > 0.0 && c.y < 1.0;
+  // The picture is shown mirrored, so screen x = 1 - uv.x.
+  if (effect > 0.5 && inside && 1.0 - uv.x >= split) {
+    vec4 cell = texture2D(cells, c);
+    rgb += (cell.rgb - 128.0 / 255.0) * 0.5 * skin(c);
+  }
+  gl_FragColor = vec4(rgb, 1.0);
 }`;
 
-export type StageMode = 'live';
+export type StageMode = 'live' | 'mirror';
 
 function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader {
   const s = gl.createShader(type)!;
@@ -33,6 +55,8 @@ export class Stage {
   private readonly lines = document.createElement('canvas');
   private readonly gl: WebGLRenderingContext;
   private readonly uniforms: Record<string, WebGLUniformLocation | null> = {};
+  /** Screen position (0..1) of the before/after divider in effect modes. 0 = effect everywhere. */
+  split = 0;
   private drawn = -1;
 
   constructor(private readonly engine: Engine) {
@@ -56,9 +80,13 @@ export class Stage {
     const loc = gl.getAttribLocation(prog, 'p');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const name of ['video']) this.uniforms[name] = gl.getUniformLocation(prog, name);
-    this.texture(0);
-    gl.uniform1i(this.uniforms.video, 0);
+    for (const name of ['video', 'cells', 'mask', 'toCrop', 'effect', 'split']) {
+      this.uniforms[name] = gl.getUniformLocation(prog, name);
+    }
+    ['video', 'cells', 'mask'].forEach((name, unit) => {
+      this.texture(unit);
+      gl.uniform1i(this.uniforms[name], unit);
+    });
   }
 
   private texture(unit: number): WebGLTexture {
@@ -91,9 +119,29 @@ export class Stage {
       }
       gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+      this.loadEffect(w, h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     this.drawLines(engine.beatLevel(now));
+  }
+
+  private loadEffect(w: number, h: number): void {
+    const { gl, engine, uniforms } = this;
+    const { frame } = engine;
+    const on = frame !== null && this.mode !== 'live';
+    gl.uniform1f(uniforms.effect, on ? 1 : 0);
+    if (!on) return;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID, GRID, 0, gl.RGBA, gl.UNSIGNED_BYTE, engine.magnifier.bytes);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, engine.sampler.maskCanvas);
+    const { a, b, c, d, e, f } = frame.sample.toCrop;
+    gl.uniformMatrix3fv(uniforms.toCrop, false, [
+      (a * w) / CROP, (b * w) / CROP, 0,
+      (c * h) / CROP, (d * h) / CROP, 0,
+      e / CROP, f / CROP, 1,
+    ]);
+    gl.uniform1f(uniforms.split, this.split);
   }
 
   /** Shows which patches of skin are being read. They light up on each beat. */
@@ -101,7 +149,14 @@ export class Stage {
     const ctx = this.lines.getContext('2d')!;
     ctx.clearRect(0, 0, this.lines.width, this.lines.height);
     const face = this.engine.frame;
-    if (!face || this.mode !== 'live') return;
+    if (!face) return;
+    if (this.mode !== 'live') {
+      if (this.split > 0) {
+        ctx.fillStyle = 'rgba(247,236,228,.9)';
+        ctx.fillRect(this.lines.width * (1 - this.split) - 1, 0, 2, this.lines.height);
+      }
+      return;
+    }
     const path = (pts: Point[]) => {
       ctx.beginPath();
       // Curve through edge midpoints for a soft outline.
@@ -131,6 +186,3 @@ export class Stage {
     }
   }
 }
-
-export type { Affine };
-export { CROP };

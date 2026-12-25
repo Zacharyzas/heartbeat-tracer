@@ -76,7 +76,18 @@ main { padding: 0 clamp(1rem, 3vw, 2.5rem); display: grid; }
 /* Monitor */
 .monitor { display: grid; grid-template-rows: auto minmax(150px, 1fr); gap: 1.25rem; max-width: 1360px; width: 100%; margin: 0 auto; }
 .monitor-top { display: grid; grid-template-columns: auto minmax(300px, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: center; }
-.monitor-stage { position: relative; width: min(60vw, calc((100dvh - 390px) * 4 / 3)); min-width: 380px; }
+.monitor-left { width: min(60vw, calc((100dvh - 430px) * 4 / 3)); min-width: 460px; }
+.monitor-stage { position: relative; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: .85rem; min-height: 44px; }
+.segmented { display: flex; background: var(--raised); border-radius: 99px; padding: 4px; }
+.segmented button { font: 500 .95rem/1 var(--body); color: var(--muted); background: none; border: 0; border-radius: 99px; padding: .65rem 1rem; cursor: pointer; white-space: nowrap; }
+.segmented button:hover { color: var(--bone); }
+.segmented button[aria-pressed='true'] { background: var(--bone); color: var(--ground); }
+.mode-panel { display: flex; align-items: center; gap: 1rem; color: var(--muted); font-size: .95rem; }
+.slider, .check { display: flex; align-items: center; gap: .5rem; cursor: pointer; }
+input[type='range'] { accent-color: var(--artery); width: 96px; }
+input[type='checkbox'] { accent-color: var(--artery); width: 18px; height: 18px; }
+.gain { color: var(--artery-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stage-note { position: absolute; left: 1rem; bottom: 1rem; font: 650 1.25rem/1 var(--display); background: var(--ground); padding: .7rem 1rem; border-radius: 99px; }
 .readout-label { font: 500 1.1rem/1 var(--body); color: var(--muted); }
 .bpm { --beat: 0; display: flex; align-items: baseline; gap: .75rem; font-family: var(--display); margin: .25rem 0 1.5rem; }
@@ -112,7 +123,7 @@ main { padding: 0 clamp(1rem, 3vw, 2.5rem); display: grid; }
   .hero { min-height: 300px; height: 300px; }
   .steps { grid-template-columns: 1fr; gap: 1.25rem; }
   .monitor-top { grid-template-columns: 1fr; }
-  .monitor-stage { width: 100%; min-width: 0; }
+  .monitor-left { width: 100%; min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

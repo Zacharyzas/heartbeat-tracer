@@ -1,5 +1,6 @@
 import { median } from './signal/dsp';
 import { HeartRateEstimator, WINDOW_S, type Wave } from './signal/heartRate';
+import { Magnifier } from './signal/magnify';
 import { COPY, findProblem, qualityScore, type Conditions, type Status } from './signal/quality';
 import { openCamera } from './vision/camera';
 import { FaceTracker } from './vision/faceTracker';
@@ -31,6 +32,9 @@ interface TimedBpm {
 export class Engine {
   readonly video = document.createElement('video');
   readonly sampler = new FaceSampler();
+  readonly magnifier = new Magnifier();
+  /** Pulse Mirror strength, 0.25..2 */
+  strength = 1;
   private readonly heart = new HeartRateEstimator(3);
   private tracker: FaceTracker | null = null;
   private loading: Promise<FaceTracker> | null = null;
@@ -98,6 +102,7 @@ export class Engine {
   private clear(): void {
     this.heart.reset();
     this.sampler.reset();
+    this.magnifier.reset();
     this.frame = null;
     this.wave = null;
     this.nose = [];
@@ -168,6 +173,7 @@ export class Engine {
     // A big jump puts the old samples beyond repair; small ones the algorithm can absorb.
     if (cond.motion > 0.16) this.heart.reset();
     this.heart.push(t, sample.regions);
+    this.magnifier.push(t, sample.cells, sample.coverage, problem ? null : this.reading.bpm, this.strength);
 
     if (this.frameId % 3 === 0) this.wave = this.heart.wave();
     if (t < this.nextEstimate) {
