@@ -148,7 +148,7 @@ export class CalmView implements View {
       }
     } else if (this.step === 'breathe') {
       const b = breathAt(elapsed);
-      size = 0.58 + 0.42 * b.size; // never smaller than the words inside it
+      size = 0.66 + 0.34 * b.size; // never smaller than the words inside it
       progress = Math.min(1, elapsed / SESSION_S);
       setText(this.title, b.phase === 'in' ? 'Breathe in' : 'Breathe out');
       setText(this.sub, String(b.count));
