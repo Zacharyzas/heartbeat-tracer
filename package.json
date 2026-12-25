@@ -11,6 +11,7 @@
     "prebuild": "npm run sync-wasm",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "deploy": "npm run build && node scripts/deploy.mjs",
     "test": "vitest run"
   },
   "dependencies": {
