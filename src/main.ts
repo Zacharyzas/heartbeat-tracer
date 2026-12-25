@@ -1,0 +1,84 @@
+import '@fontsource-variable/anybody/standard.css';
+import '@fontsource-variable/instrument-sans';
+import './styles.css';
+import { Engine, now } from './engine';
+import { Stage } from './render/stage';
+import { $, el, type View } from './ui/dom';
+import { MonitorView } from './ui/monitor';
+import { WelcomeView } from './ui/welcome';
+
+const app = $(document, '#app');
+
+function boot(): void {
+  const engine = new Engine();
+  const stage = new Stage(engine);
+
+  const header = el(
+    'header',
+    'bar',
+    `<a class="brand" href="#monitor"><img src="./icon.svg" alt="" width="28" height="28" />Heartbeat Tracer</a>
+     <nav aria-label="Main"></nav>
+     <button class="button quiet stop" type="button" hidden>Stop camera</button>`,
+  );
+  const main = el('main');
+  const footer = el('footer', 'foot', '<p>Not a medical device.</p><p>Runs entirely on this device. No video or data is sent anywhere.</p>');
+  app.append(header, main, footer);
+
+  const welcome = new WelcomeView(engine, () => route());
+  const pages: Record<string, { label: string; view: View }> = {
+    monitor: { label: 'Monitor', view: new MonitorView(engine, stage) },
+  };
+  const nav = $(header, 'nav');
+  for (const [id, { label }] of Object.entries(pages)) {
+    const a = el('a', '', label);
+    a.href = `#${id}`;
+    nav.append(a);
+  }
+
+  const stop = $<HTMLButtonElement>(header, '.stop');
+  stop.addEventListener('click', () => {
+    engine.stop();
+    route();
+  });
+  engine.onLost = (message) => {
+    route();
+    welcome.say(message, true);
+  };
+
+  let current: View | null = null;
+  function route(): void {
+    const id = location.hash.slice(1) in pages ? location.hash.slice(1) : 'monitor';
+    const next = engine.running ? pages[id].view : welcome;
+    nav.hidden = stop.hidden = !engine.running;
+    nav.querySelectorAll('a').forEach((a) => {
+      if (a.hash === `#${id}`) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    if (next === current) return;
+    current?.hide();
+    main.replaceChildren(next.el);
+    next.show();
+    current = next;
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+  route();
+
+  const loop = () => {
+    const t = now();
+    stage.draw(t);
+    current?.update(t);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+
+  // Fetch the face tracker early so the camera opens straight into tracking.
+  setTimeout(() => engine.preload().catch(() => {}), 600);
+}
+
+try {
+  boot();
+} catch (err) {
+  app.replaceChildren(el('p', 'fatal'));
+  $(app, '.fatal').textContent = (err as Error).message;
+}

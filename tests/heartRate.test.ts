@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { bandpass, findPeak, powerSpectrum } from '../src/signal/dsp';
+import { HeartRateEstimator } from '../src/signal/heartRate';
+import { gauss, rng, SKINS, skinSampler } from './sim';
+
+function run(sample: (t: number, k: number) => [number, number, number], seconds: number, seed = 9) {
+  const est = new HeartRateEstimator(3);
+  const rand = rng(seed);
+  const shown: (number | null)[] = [];
+  let t = 0;
+  let next = 0;
+  while (t < seconds) {
+    est.push(t, [sample(t, 0), sample(t, 1), sample(t, 2)]);
+    if (t >= next) {
+      shown.push(est.estimate().bpm);
+      next += 0.5;
+    }
+    t += 1 / 30 + (rand() - 0.5) * 0.012; // webcams do not tick evenly
+  }
+  return shown;
+}
+
+describe('dsp', () => {
+  it('finds a sine frequency to within 0.3 BPM', () => {
+    const x = Float64Array.from({ length: 300 }, (_, i) => Math.sin((2 * Math.PI * 1.234 * i) / 30));
+    const p = findPeak(powerSpectrum(x, 30), 0.7, 3.5)!;
+    expect(Math.abs(p.freq * 60 - 74.04)).toBeLessThan(0.3);
+  });
+  it('bandpass keeps the pulse and removes slow drift', () => {
+    const x = Float64Array.from({ length: 300 }, (_, i) => Math.sin((2 * Math.PI * 1.2 * i) / 30) + 20 * Math.sin((2 * Math.PI * 0.05 * i) / 30));
+    const y = bandpass(x, 0.7, 3.5, 30);
+    const peak = Math.max(...y.slice(60, 240));
+    expect(peak).toBeGreaterThan(0.75);
+    expect(peak).toBeLessThan(1.3);
+  });
+});
+
+describe('heart rate', () => {
+  for (const [name, skin] of Object.entries(SKINS)) {
+    for (const bpm of [48, 72, 110, 165]) {
+      it(`${name} skin at ${bpm} BPM`, () => {
+        const s = [1, 2, 3].map((seed) => skinSampler({ bpm, skin, noise: 0.08, sway: 0.004, seed: seed * 77 + bpm }));
+        const shown = run((t, k) => s[k](t), 25).filter((v): v is number => v !== null);
+        expect(shown.length).toBeGreaterThan(20);
+        for (const v of shown) expect(Math.abs(v - bpm)).toBeLessThan(4);
+      });
+    }
+  }
+
+  it('stays silent on pure noise at least 98% of the time', () => {
+    let total = 0;
+    let shown = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const rand = rng(seed + 100);
+      const out = run(() => [170 + 0.3 * gauss(rand), 120 + 0.3 * gauss(rand), 100 + 0.3 * gauss(rand)], 30, seed);
+      const ready = out.slice(20);
+      total += ready.length;
+      shown += ready.filter((v) => v !== null).length;
+    }
+    console.log(`false readings on noise: ${shown}/${total}`);
+    expect(shown / total).toBeLessThan(0.02);
+  });
+});

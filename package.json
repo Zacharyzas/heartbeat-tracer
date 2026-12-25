@@ -1,0 +1,26 @@
+{
+  "name": "heartbeat-tracer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Measures your heartbeat from your face with a laptop webcam. Runs entirely in the browser.",
+  "type": "module",
+  "scripts": {
+    "sync-wasm": "node scripts/sync-wasm.mjs",
+    "predev": "npm run sync-wasm",
+    "dev": "vite",
+    "prebuild": "npm run sync-wasm",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@mediapipe/tasks-vision": "0.10.21"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

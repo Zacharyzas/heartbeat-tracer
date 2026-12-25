@@ -1,0 +1,257 @@
+import { median } from './signal/dsp';
+import { HeartRateEstimator, WINDOW_S, type Wave } from './signal/heartRate';
+import { COPY, findProblem, qualityScore, type Conditions, type Status } from './signal/quality';
+import { openCamera } from './vision/camera';
+import { FaceTracker } from './vision/faceTracker';
+import { OVAL, type Point } from './vision/regions';
+import { FaceSampler, type FaceSample } from './vision/sampler';
+
+export interface Reading {
+  status: Status;
+  title: string;
+  hint: string;
+  /** 0..100 */
+  quality: number;
+  /** Only ever a number while the signal is good. */
+  bpm: number | null;
+}
+
+export interface Frame {
+  t: number;
+  landmarks: Point[];
+  sample: FaceSample;
+}
+
+interface TimedBpm {
+  t: number;
+  bpm: number;
+}
+
+/** Runs camera -> face -> colour -> pulse, and publishes the current reading. */
+export class Engine {
+  readonly video = document.createElement('video');
+  readonly sampler = new FaceSampler();
+  private readonly heart = new HeartRateEstimator(3);
+  private tracker: FaceTracker | null = null;
+  private loading: Promise<FaceTracker> | null = null;
+
+  /** Latest frame with a face in it. null when the face is lost. */
+  frame: Frame | null = null;
+  frameId = 0;
+  wave: Wave | null = null;
+  reading: Reading = { status: 'no-face', ...COPY['no-face'], quality: 0, bpm: null };
+  running = false;
+  onLost: (message: string) => void = () => {};
+
+  private good: TimedBpm[] = [];
+  private nose: { t: number; x: number; y: number; w: number }[] = [];
+  private ticks: number[] = [];
+  private faceSeen = 0;
+  private nextEstimate = 0;
+  private lastSnr = -20;
+  private frameLuma = 128;
+  private readonly tiny: CanvasRenderingContext2D;
+  /** Last anchor of the current beat train, for on-beat animation. */
+  private beatAnchor: number | null = null;
+
+  constructor() {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 12;
+    this.tiny = c.getContext('2d', { willReadFrequently: true })!;
+  }
+
+  preload(): Promise<FaceTracker> {
+    this.loading ??= FaceTracker.load().catch((err) => {
+      this.loading = null;
+      throw err;
+    });
+    return this.loading;
+  }
+
+  async start(): Promise<void> {
+    const loading = this.preload();
+    loading.catch(() => {}); // reported below, after the camera prompt
+    const stream = await openCamera(this.video);
+    try {
+      this.tracker = await loading;
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new Error('The face tracker could not load. Check that your browser has hardware acceleration on, then reload.');
+    }
+    stream.getVideoTracks()[0].addEventListener('ended', () => {
+      this.running = false;
+      this.clear();
+      this.onLost('The camera was disconnected. Reconnect it, then start again.');
+    });
+    this.running = true;
+    this.schedule();
+  }
+
+  stop(): void {
+    this.running = false;
+    (this.video.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+    this.video.srcObject = null;
+    this.clear();
+  }
+
+  private clear(): void {
+    this.heart.reset();
+    this.sampler.reset();
+    this.frame = null;
+    this.wave = null;
+    this.nose = [];
+    this.ticks = [];
+    this.lastSnr = -20;
+    this.beatAnchor = null;
+    this.publish('no-face');
+  }
+
+  private schedule(): void {
+    if (!this.running) return;
+    if ('requestVideoFrameCallback' in this.video) {
+      this.video.requestVideoFrameCallback((now, meta) => {
+        // Prefer the moment of capture: it is steadier than the moment we got round to it.
+        this.step((meta.captureTime ?? now) / 1000);
+        this.schedule();
+      });
+    } else {
+      requestAnimationFrame((now) => {
+        this.step(now / 1000);
+        this.schedule();
+      });
+    }
+  }
+
+  private publish(status: Status, bpm: number | null = null): void {
+    let { title, hint } = COPY[status];
+    if (status === 'measuring') {
+      const left = Math.max(1, Math.ceil(WINDOW_S - this.heart.filled));
+      hint = `Stay still for about ${left} more second${left === 1 ? '' : 's'}.`;
+    }
+    const quality = qualityScore(status, this.lastSnr, this.heart.filled);
+    if (status === 'good' && quality >= 85) title = 'Excellent signal';
+    this.reading = { status, title, hint, quality, bpm: status === 'good' ? bpm : null };
+  }
+
+  private step(t: number): void {
+    if (!this.running || !this.tracker || this.video.readyState < 2) return;
+    const prev = this.ticks[this.ticks.length - 1];
+    if (prev !== undefined && t <= prev) return;
+    // A hidden tab or stalled camera leaves a hole that would be read as a pulse.
+    if (prev !== undefined && t - prev > 0.6) this.clear();
+    this.ticks.push(t);
+    if (this.ticks.length > 45) this.ticks.shift();
+    this.frameId++;
+
+    if (this.frameId % 10 === 1) this.measureRoom();
+
+    const landmarks = this.tracker.detect(this.video, performance.now());
+    if (!landmarks) {
+      this.frame = null;
+      this.wave = null;
+      if (t - this.faceSeen > 0.4) {
+        this.heart.reset();
+        this.sampler.reset();
+        this.nose = [];
+        this.publish(findProblem({ face: false, frameLuma: this.frameLuma } as Conditions)!);
+      }
+      return;
+    }
+    this.faceSeen = t;
+
+    const sample = this.sampler.sample(this.video, landmarks);
+    this.frame = { t, landmarks, sample };
+    const cond = this.conditions(t, landmarks, sample);
+    const problem = findProblem(cond);
+
+    // A big jump puts the old samples beyond repair; small ones the algorithm can absorb.
+    if (cond.motion > 0.16) this.heart.reset();
+    this.heart.push(t, sample.regions);
+
+    if (this.frameId % 3 === 0) this.wave = this.heart.wave();
+    if (t < this.nextEstimate) {
+      if (problem) this.publish(problem);
+      return;
+    }
+    this.nextEstimate = t + 0.5;
+    const r = this.heart.estimate();
+    this.lastSnr = r.snr;
+
+    if (problem) this.publish(problem);
+    else if (r.bpm !== null) {
+      this.publish('good', r.bpm);
+      this.good.push({ t, bpm: r.bpm });
+      if (this.good.length > 400) this.good.shift();
+      this.anchorBeat(r.bpm);
+    } else this.publish(r.filled < WINDOW_S - 0.2 ? 'measuring' : 'weak');
+  }
+
+  private measureRoom(): void {
+    this.tiny.drawImage(this.video, 0, 0, 16, 12);
+    const px = this.tiny.getImageData(0, 0, 16, 12).data;
+    let sum = 0;
+    for (let i = 0; i < px.length; i += 4) sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    this.frameLuma = sum / (px.length / 4);
+  }
+
+  private conditions(t: number, p: Point[], s: FaceSample): Conditions {
+    const w = this.video.videoWidth;
+    const h = this.video.videoHeight;
+    const faceW = Math.hypot(p[454].x - p[234].x, p[454].y - p[234].y) || 1;
+    // Bridge of the nose: rigid, so talking or smiling does not count as head motion.
+    this.nose.push({ t, x: p[168].x, y: p[168].y, w: faceW });
+    while (this.nose[0].t < t - 1) this.nose.shift();
+    const xs = this.nose.map((n) => n.x);
+    const ys = this.nose.map((n) => n.y);
+    const ws = this.nose.map((n) => n.w);
+    const range = (v: number[]) => Math.max(...v) - Math.min(...v);
+    const out = OVAL.filter((i) => p[i].x < 0 || p[i].x > w || p[i].y < 0 || p[i].y > h).length;
+    const dx = (p[454].x - p[234].x) / faceW;
+    const dy = (p[454].y - p[234].y) / faceW;
+    const along = ((p[1].x - p[234].x) * dx + (p[1].y - p[234].y) * dy) / faceW;
+    const gaps = this.ticks.slice(1).map((v, i) => v - this.ticks[i]);
+    return {
+      face: true,
+      luma: s.luma,
+      clipped: s.clipped,
+      frameLuma: this.frameLuma,
+      size: faceW / h,
+      offFrame: out > 3,
+      yaw: Math.abs(along - 0.5),
+      motion: (Math.hypot(range(xs), range(ys)) + range(ws)) / faceW,
+      fps: gaps.length > 10 ? 1 / median(gaps) : 30,
+    };
+  }
+
+  private anchorBeat(bpm: number): void {
+    const w = this.wave;
+    if (!w) return;
+    const n = w.samples.length;
+    const end = n - 12; // the newest 0.4 s is still settling
+    const from = Math.max(1, end - Math.ceil((60 / bpm) * 30 * 1.1));
+    let best = from;
+    for (let i = from; i < end; i++) if (w.samples[i] > w.samples[best]) best = i;
+    this.beatAnchor = w.tEnd - (n - 1 - best) / 30;
+  }
+
+  /** 1 at the moment of a heartbeat, decaying to 0. Always 0 without a good signal. */
+  beatLevel(now: number): number {
+    if (this.reading.bpm === null || this.beatAnchor === null) return 0;
+    const period = 60 / this.reading.bpm;
+    const phase = (((now - this.beatAnchor) / period) % 1 + 1) % 1;
+    return Math.exp(-phase * 4.5);
+  }
+
+  /** Average of good readings taken between two times, or null if there were too few. */
+  averageBpm(from: number, to: number, min = 6): number | null {
+    const v = this.good.filter((g) => g.t >= from && g.t <= to).map((g) => g.bpm);
+    return v.length >= min ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
+
+  get lastGood(): TimedBpm | null {
+    return this.good[this.good.length - 1] ?? null;
+  }
+}
+
+export const now = (): number => performance.now() / 1000;
