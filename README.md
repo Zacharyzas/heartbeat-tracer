@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 in Chrome, Edge or Safari, press **Start camera** and allow access. The first reading appears after about 10 seconds.
+Open http://localhost:5173 in Chrome, Edge or Safari, press **Start camera** and allow access. The first reading usually appears after 12–15 seconds, longer in poor light.
 
 For the best signal: sit still, face a window or lamp, and stay about 50 cm from the camera.
 
@@ -62,8 +62,9 @@ This builds the app and pushes the result to the `gh-pages` branch. For your own
 2. **Average.** Thousands of pixels per region become one red, green and blue value per frame. Averaging cancels camera noise.
 3. **POS.** The three colors are turned into one pulse signal (explained below).
 4. **Filter.** Only 0.7–3.5 Hz is kept, which is 42–210 beats per minute.
-5. **Find the rhythm.** A Fourier transform (FFT) over the last 10 seconds finds the strongest rhythm. That frequency × 60 is your BPM, smoothed with a running median.
-6. **Check.** The pulse has to stand out from the noise *and* stay consistent for several estimates in a row. Otherwise the app shows a tip instead of a number.
+5. **Find the rhythm.** Every half second, a Fourier transform (FFT) over the last 10 seconds shows how strong each possible rhythm is. Frequency × 60 is BPM.
+6. **Follow it.** A tracker keeps a probability for every BPM from 42 to 210 and updates it with each new spectrum. A real pulse keeps gathering support at one rate, while noise jumps around. This is what keeps the number steady when you shift in your chair.
+7. **Check.** The pulse has to stand out from the noise, last several seconds, and be supported by at least two of the three skin regions. Otherwise the app shows a tip instead of a number.
 
 **Why POS.** The simplest method watches only the green channel. It is easily fooled by movement and lighting, and does worse on darker skin, where the pulse signal is smaller. POS (*Plane-Orthogonal-to-Skin*) fixes much of this in two steps:
 
@@ -86,12 +87,13 @@ This builds the app and pushes the result to the `gh-pages` branch. For your own
 | 2 | – | – | – | – | – | – |
 | 3 | – | – | – | – | – | – |
 
-The automated tests use *simulated* skin colors with a known pulse, across three skin tones and rates from 48 to 165 BPM. They show that the math works. They do not show how accurate the app is on real people.
+The automated tests use *simulated* skin colors with a known pulse, across three skin tones and rates from 48 to 165 BPM. They also include simulated people who sway, fidget and shift in their chair. They show that the math works. They do not show how accurate the app is on real people.
 
 **Known limits**
 
 - Movement, talking, dim or flickering light, heavy makeup and hair over the forehead all weaken the signal.
 - POS reduces the skin-tone gap but does not remove it. Darker skin returns less light, so good lighting matters more.
+- The signal check is not perfect. In simulations with no pulse at all, a false number was still shown about 1% of the time.
 - Before/after differences of a few BPM can be noise.
 
 ## Privacy
@@ -101,6 +103,7 @@ The automated tests use *simulated* skin colors with a known pulse, across three
 - The face tracking model, its runtime and the fonts are all served with the app, not from outside services.
 - The page's Content Security Policy tells the browser to block connections to any other site.
 - MediaPipe is pinned to version 0.10.21. The newer release we checked (1.5.0) contains code that sends usage metrics to Google; 0.10.21 does not.
+- **Save signal data** on the Accuracy page downloads a file to your computer with average skin colors as numbers. It contains no images, and it goes nowhere unless you share it.
 - The only thing stored is your accuracy log, in this browser's local storage. Delete entries on the Accuracy page.
 
 You can check this yourself: open the browser's developer tools, watch the Network tab, and use the app. After the page and the face model load, nothing else is requested.

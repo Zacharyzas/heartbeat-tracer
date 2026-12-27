@@ -27,6 +27,8 @@ export class AccuracyView implements View {
        <div class="acc-stage"></div>
        <div class="acc-live"><span>App reading</span><strong class="acc-bpm">––</strong></div>
        <div class="acc-meter"></div>
+       <button type="button" class="button quiet signal">Save signal data</button>
+       <p class="signal-note">For troubleshooting: the last 2 minutes of color measurements as numbers. No video or images.</p>
      </div>
      <div class="acc-main">
        <h1>Accuracy test</h1>
@@ -97,7 +99,12 @@ export class AccuracyView implements View {
       this.log();
     });
     $(this.el, '.copy').addEventListener('click', () => void this.copy());
-    $(this.el, '.save').addEventListener('click', () => this.save());
+    $(this.el, '.save').addEventListener('click', () =>
+      this.download(toMarkdown(this.trials), 'text/markdown', 'heartbeat-tracer-accuracy.md'),
+    );
+    $(this.el, '.signal').addEventListener('click', () =>
+      this.download(engine.exportSignal(), 'application/json', 'heartbeat-signal.json'),
+    );
     this.resetCount();
     this.render();
   }
@@ -231,10 +238,10 @@ export class AccuracyView implements View {
     }
   }
 
-  private save(): void {
+  private download(text: string, type: string, name: string): void {
     const a = el('a');
-    a.href = URL.createObjectURL(new Blob([toMarkdown(this.trials)], { type: 'text/markdown' }));
-    a.download = 'heartbeat-tracer-accuracy.md';
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

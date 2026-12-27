@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bandpass, findPeak, powerSpectrum } from '../src/signal/dsp';
 import { HeartRateEstimator } from '../src/signal/heartRate';
-import { gauss, rng, SKINS, skinSampler } from './sim';
+import { gauss, rng, score, SKINS, skinSampler, type Person, type Score } from './sim';
 
 function run(sample: (t: number, k: number) => [number, number, number], seconds: number, seed = 9) {
   const est = new HeartRateEstimator(3);
@@ -60,4 +60,28 @@ describe('heart rate', () => {
     console.log(`false readings on noise: ${shown}/${total}`);
     expect(shown / total).toBeLessThan(0.02);
   });
+});
+
+describe('people who move like people', () => {
+  const average = (c: Omit<Person, 'seed' | 'bpm'>) => {
+    const all = Array.from({ length: 24 }, (_, s) => score(new HeartRateEstimator(3), { ...c, seed: s * 53 + 7, bpm: 52 + ((s * 37) % 80) }));
+    const mean = (k: keyof Score) => all.reduce((a, v) => a + v[k], 0) / all.length;
+    return { shown: mean('shown'), drops: mean('drops'), error: mean('error') };
+  };
+  const skin = { ...SKINS.medium, amp: 0.003 };
+
+  it('holds a reading in an average room', () => {
+    const r = average({ skin, move: 1, noise: 0.35 });
+    expect(r.shown).toBeGreaterThan(0.7);
+    expect(r.drops).toBeLessThan(0.7);
+    expect(r.error).toBeLessThan(3);
+  }, 30000);
+  it('survives shifting in the chair', () => {
+    const r = average({ skin, move: 1, noise: 0.3, shiftEvery: 9 });
+    expect(r.shown).toBeGreaterThan(0.8);
+    expect(r.drops).toBeLessThan(0.5);
+  }, 30000);
+  it('stays quiet when there is no pulse to find', () => {
+    expect(average({ skin, move: 1, noise: 0.35, pulse: false }).shown).toBeLessThan(0.03);
+  }, 30000);
 });

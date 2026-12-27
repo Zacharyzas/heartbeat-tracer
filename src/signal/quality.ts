@@ -31,7 +31,12 @@ export interface Conditions {
   fps: number;
 }
 
-export const MOVING = 0.055;
+/** Ordinary swaying and breathing stay well below this. */
+export const MOVING = 0.13;
+/** Movement this large makes the older samples useless. */
+export const LURCH = 0.4;
+/** A problem must last this long before it interrupts a reading. */
+export const PATIENCE_S = 1.2;
 
 /** The first thing the user should fix, or null when the picture is fine. */
 export function findProblem(c: Conditions): Status | null {
@@ -40,11 +45,11 @@ export function findProblem(c: Conditions): Status | null {
   if (c.luma < 28 || (c.luma < 50 && c.frameLuma < 45)) return 'too-dark';
   if (c.clipped > 0.25) return 'too-bright';
   if (c.offFrame) return 'off-frame';
-  if (c.size < 0.2) return 'too-far';
+  if (c.size < 0.16) return 'too-far';
   if (c.size > 0.95) return 'too-close';
-  if (c.yaw > 0.24) return 'turned';
+  if (c.yaw > 0.3) return 'turned';
   if (c.motion > MOVING) return 'moving';
-  if (c.fps < 14) return 'slow-camera';
+  if (c.fps < 10) return 'slow-camera';
   return null;
 }
 
@@ -66,8 +71,23 @@ export const COPY: Record<Status, { title: string; hint: string }> = {
 /** 0..100 for the meter. Only a locked pulse can reach the upper half. */
 export function qualityScore(status: Status, snr: number, filled: number): number {
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  if (status === 'good') return Math.round(clamp(55 + snr * 4.5, 50, 100));
-  if (status === 'weak') return Math.round(clamp(28 + snr * 4, 12, 45));
+  if (status === 'good') return Math.round(clamp(62 + snr * 9, 50, 100));
+  if (status === 'weak') return Math.round(clamp(34 + snr * 5, 12, 45));
   if (status === 'measuring') return Math.round(clamp(filled * 4, 5, 40));
   return status === 'no-face' ? 0 : 8;
+}
+
+/** Ignores problems that come and go, such as one blurred frame or a quick shift in the chair. */
+export class Debounce {
+  private since: number | null = null;
+
+  /** Returns the problem once it has lasted long enough, otherwise null. */
+  update(t: number, problem: Status | null, patience = PATIENCE_S): Status | null {
+    if (!problem) {
+      this.since = null;
+      return null;
+    }
+    this.since ??= t;
+    return t - this.since >= patience ? problem : null;
+  }
 }

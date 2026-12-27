@@ -42,6 +42,7 @@ export class MonitorView implements View {
      </div>
      <figure class="trace"><figcaption>Pulse</figcaption><canvas aria-label="Live pulse waveform" role="img"></canvas></figure>`,
   );
+  private shown: number | null = null;
   private mode: StageMode = 'live';
   private readonly number = $(this.el, '.bpm-number');
   private readonly bpm = $(this.el, '.bpm');
@@ -96,7 +97,10 @@ export class MonitorView implements View {
 
   update(now: number): void {
     const { reading } = this.engine;
-    setText(this.number, reading.bpm === null ? '––' : String(Math.round(reading.bpm)));
+    // Change the digits only when the value has clearly moved, so 71.5 does not flicker between 71 and 72.
+    if (reading.bpm === null) this.shown = null;
+    else if (this.shown === null || Math.abs(reading.bpm - this.shown) > 0.8) this.shown = Math.round(reading.bpm);
+    setText(this.number, this.shown === null ? '––' : String(this.shown));
     setText(this.breaths, reading.breaths === null ? '' : String(Math.round(reading.breaths)));
     setText(this.breathsNote, reading.breaths === null ? reading.breathNote : 'breaths per minute');
     this.bpm.classList.toggle('empty', reading.bpm === null);

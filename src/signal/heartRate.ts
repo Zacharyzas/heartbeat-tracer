@@ -1,5 +1,6 @@
-import { bandpass, bandPower, findPeak, median, powerSpectrum, resample, type Spectrum } from './dsp';
+import { bandpass, bandPower, powerSpectrum, resample, type Spectrum } from './dsp';
 import { pos } from './pos';
+import { RateTracker } from './tracker';
 
 export const RATE = 30;
 export const HR_LO = 0.7;
@@ -10,11 +11,16 @@ export const MIN_WINDOW_S = 8;
 /** Half-width of a spectral line for a Hann window of this length. */
 const LINE_HZ = 0.2;
 
-/** A pulse must beat the rest of the band by this much, and stay put, before we show a number. */
-export const LOCK_SNR_DB = 2.5;
-const HOLD_SNR_DB = 0.5;
-const HISTORY = 7;
-const AGREE_BPM = 7;
+/** Belief needed to start showing a number, and the lower level at which we stop. */
+const SHOW = 0.99;
+const HIDE = 0.6;
+/** Average signal-to-noise the pulse must also have: a tracker alone would always follow something. */
+const SHOW_DB = -0.5;
+const HIDE_DB = -3.5;
+/** At least two face regions must keep supporting the rate by this factor over the band average. */
+const MIN_AGREE = 1.6;
+/** The belief must last this many estimates (half-seconds) before the first number appears. */
+const PATIENCE = 8;
 
 export type RGB = readonly [number, number, number];
 
@@ -31,6 +37,8 @@ export interface HeartReading {
   /** Seconds of usable video in the buffer (0..WINDOW_S). */
   filled: number;
   snr: number;
+  /** What the tracker is following, shown or not. For tuning and diagnostics. */
+  trace?: { bpm: number; confidence: number; agree: number };
   /** null whenever the evidence is not good enough. */
   bpm: number | null;
 }
@@ -49,8 +57,11 @@ export interface Wave {
 export class HeartRateEstimator {
   private times: number[] = [];
   private regions: number[][][];
-  private raw: number[] = [];
+  private readonly tracker = new RateTracker();
   private locked = false;
+  private streak = 0;
+  private meanSnr: number | null = null;
+  private agree = 1;
   private smooth: number | null = null;
   private weights: number[];
   private readonly count: number;
@@ -68,8 +79,11 @@ export class HeartRateEstimator {
   reset(): void {
     this.times = [];
     this.regions = this.emptyRegions();
-    this.raw = [];
+    this.tracker.reset();
     this.locked = false;
+    this.streak = 0;
+    this.meanSnr = null;
+    this.agree = 1;
     this.smooth = null;
   }
 
@@ -97,70 +111,79 @@ export class HeartRateEstimator {
 
   private regionPulse(k: number, n: number, tEnd: number): Float64Array {
     const [r, g, b] = this.regions[k].map((c) => resample(this.times, c, tEnd, n, RATE));
-    return bandpass(pos(r, g, b, RATE), HR_LO, HR_HI, RATE);
+    return bandpass(pos(r, g, b, RATE, true), HR_LO, HR_HI, RATE);
   }
 
-  /** Blended, filtered pulse for the current window. */
-  wave(updateWeights = false): Wave | null {
+  private pulses(): { list: Float64Array[]; tEnd: number } | null {
     const n = Math.floor(this.filled * RATE);
     if (n < 2 * RATE) return null;
     const tEnd = this.times[this.times.length - 1];
-    const pulses: Float64Array[] = [];
-    for (let k = 0; k < this.count; k++) pulses.push(this.regionPulse(k, n, tEnd));
+    return { list: this.regions.map((_, k) => this.regionPulse(k, n, tEnd)), tEnd };
+  }
 
-    if (updateWeights) {
-      const w = pulses.map((p) => {
-        const spec = powerSpectrum(p, RATE);
-        const peak = findPeak(spec, HR_LO, HR_HI);
-        return peak ? 10 ** (pulseSnr(spec, peak.freq) / 10) + 0.05 : 0;
-      });
-      const sum = w.reduce((a, b) => a + b, 0) || 1;
-      this.weights = this.weights.map((old, k) => old * 0.6 + (w[k] / sum) * 0.4);
-    }
-
-    const out = new Float64Array(n);
-    pulses.forEach((p, k) => {
+  private blend(list: Float64Array[]): Float64Array {
+    const out = new Float64Array(list[0].length);
+    list.forEach((p, k) => {
       let rms = 0;
-      for (let i = 0; i < n; i++) rms += p[i] * p[i];
-      rms = Math.sqrt(rms / n) || 1;
-      const w = this.weights[k] / rms;
-      for (let i = 0; i < n; i++) out[i] += p[i] * w;
+      for (const v of p) rms += v * v;
+      const w = this.weights[k] / (Math.sqrt(rms / p.length) || 1);
+      for (let i = 0; i < p.length; i++) out[i] += p[i] * w;
     });
-    return { samples: out, tEnd };
+    return out;
+  }
+
+  /** Blended, filtered pulse for the current window. */
+  wave(): Wave | null {
+    const p = this.pulses();
+    return p && { samples: this.blend(p.list), tEnd: p.tEnd };
   }
 
   /** Call about twice a second. */
   estimate(): HeartReading {
     const filled = this.filled;
-    if (filled < MIN_WINDOW_S) return { filled, snr: -20, bpm: null };
-    const wave = this.wave(true);
-    if (!wave) return { filled, snr: -20, bpm: null };
+    const p = filled < MIN_WINDOW_S ? null : this.pulses();
+    if (!p) return { filled, snr: -20, bpm: null };
 
-    const spec = powerSpectrum(wave.samples, RATE);
-    let peak = findPeak(spec, HR_LO, HR_HI);
-    if (!peak) return { filled, snr: -20, bpm: null };
+    const own = p.list.map((x) => relative(powerSpectrum(x, RATE)));
+    const both = powerSpectrum(this.blend(p.list), RATE);
+    const joint = relative(both);
+    // Noise differs between forehead and cheeks, the heart does not: agreement counts extra.
+    this.tracker.update((bpm) => {
+      const i = Math.round(bpm / 60 / both.df);
+      return 0.6 * joint[i] + (0.4 * own.reduce((s, r) => s + r[i], 0)) / own.length;
+    });
+    const { bpm, confidence } = this.tracker.best();
 
-    // Once locked, prefer a nearly-as-strong peak close to where the heart was a moment ago.
-    if (this.locked && this.smooth !== null) {
-      const f = this.smooth / 60;
-      const near = findPeak(spec, Math.max(HR_LO, f - 0.2), Math.min(HR_HI, f + 0.2));
-      if (near && near.power > 0.6 * peak.power) peak = near;
-    }
+    // Trust each region by how clearly it shows the rate we are following.
+    const at = Math.round(bpm / 60 / both.df);
+    const w = own.map((r) => Math.max(0.3, r[at]));
+    const sum = w.reduce((a, b) => a + b, 0);
+    this.weights = this.weights.map((old, k) => old * 0.85 + (w[k] / sum) * 0.15);
 
-    const snr = pulseSnr(spec, peak.freq);
-    this.raw.push(peak.freq * 60);
-    if (this.raw.length > HISTORY) this.raw.shift();
+    const snr = pulseSnr(both, bpm / 60);
+    this.meanSnr = this.meanSnr === null ? snr : this.meanSnr + 0.15 * (snr - this.meanSnr);
 
-    const mid = median(this.raw);
-    const agree = this.raw.filter((v) => Math.abs(v - mid) <= AGREE_BPM).length;
-    const steady = this.raw.length >= 5 && agree >= this.raw.length - 1;
-    this.locked = steady && snr >= (this.locked ? HOLD_SNR_DB : LOCK_SNR_DB);
+    // Middle region's support: high only if at least two of the three regions back this rate.
+    const support = own.map((r) => r[at]).sort((a, b) => a - b)[own.length >> 1];
+    this.agree += 0.15 * (support - this.agree);
+    const trace = { bpm, confidence, agree: this.agree };
 
+    const sure = confidence >= SHOW && this.meanSnr >= SHOW_DB;
+    this.streak = sure ? this.streak + 1 : 0;
+    this.locked = this.locked ? confidence >= HIDE && this.meanSnr >= HIDE_DB && this.agree >= MIN_AGREE : this.streak >= PATIENCE;
     if (!this.locked) {
       this.smooth = null;
-      return { filled, snr, bpm: null };
+      return { filled, snr: this.meanSnr, trace, bpm: null };
     }
-    this.smooth = this.smooth === null ? mid : this.smooth + 0.35 * (mid - this.smooth);
-    return { filled, snr, bpm: this.smooth };
+    this.smooth = this.smooth === null ? bpm : this.smooth + 0.3 * (bpm - this.smooth);
+    return { filled, snr: this.meanSnr, trace, bpm: this.smooth };
   }
+}
+
+/** Power divided by the average over the heart-rate band. */
+function relative(s: Spectrum): Float64Array {
+  const lo = Math.ceil(HR_LO / s.df);
+  const hi = Math.floor(HR_HI / s.df);
+  const mean = bandPower(s, HR_LO, HR_HI) / (hi - lo + 1) || 1;
+  return s.power.map((v) => v / mean);
 }

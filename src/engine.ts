@@ -3,7 +3,7 @@ import { BreathingEstimator, MIN_BREATH_S } from './signal/breathing';
 import { FlowMap } from './signal/flowMap';
 import { HeartRateEstimator, WINDOW_S, type Wave } from './signal/heartRate';
 import { Magnifier } from './signal/magnify';
-import { COPY, findProblem, qualityScore, type Conditions, type Status } from './signal/quality';
+import { COPY, Debounce, findProblem, LURCH, qualityScore, type Conditions, type Status } from './signal/quality';
 import { openCamera } from './vision/camera';
 import { FaceTracker } from './vision/faceTracker';
 import { ShoulderTracker } from './vision/shoulders';
@@ -60,6 +60,10 @@ export class Engine {
   onLost: (message: string) => void = () => {};
 
   private good: TimedBpm[] = [];
+  private readonly debounce = new Debounce();
+  private measuringSince: number | null = null;
+  /** Last 2 minutes of measurements (numbers only, never images), for the "save signal" button. */
+  private log: number[][] = [];
   private nose: { t: number; x: number; y: number; w: number }[] = [];
   private ticks: number[] = [];
   private faceSeen = 0;
@@ -112,6 +116,7 @@ export class Engine {
   }
 
   private clear(): void {
+    this.measuringSince = null;
     this.resetBreathing();
     this.heart.reset();
     this.sampler.reset();
@@ -150,8 +155,8 @@ export class Engine {
   private publish(status: Status, bpm: number | null = null): void {
     let { title, hint } = COPY[status];
     if (status === 'measuring') {
-      const left = Math.max(1, Math.ceil(WINDOW_S - this.heart.filled));
-      hint = `Stay still for about ${left} more second${left === 1 ? '' : 's'}.`;
+      const left = Math.ceil(WINDOW_S - this.heart.filled);
+      hint = left > 0 ? `Stay still for about ${left} more second${left === 1 ? '' : 's'}.` : 'Finding your pulse. Stay still.';
     }
     const quality = qualityScore(status, this.lastSnr, this.heart.filled);
     if (status === 'good' && quality >= 85) title = 'Excellent signal';
@@ -168,7 +173,7 @@ export class Engine {
     const prev = this.ticks[this.ticks.length - 1];
     if (prev !== undefined && t <= prev) return;
     // A hidden tab or stalled camera leaves a hole that would be read as a pulse.
-    if (prev !== undefined && t - prev > 0.6) this.clear();
+    if (prev !== undefined && t - prev > 2) this.clear();
     this.ticks.push(t);
     if (this.ticks.length > 45) this.ticks.shift();
     this.frameId++;
@@ -178,35 +183,42 @@ export class Engine {
     const landmarks = this.tracker.detect(this.video, performance.now());
     if (!landmarks) {
       this.frame = null;
-      this.wave = null;
-      if (t - this.faceSeen > 0.4) {
+      // The tracker misses the odd frame; only a real absence should wipe the measurement.
+      if (t - this.faceSeen > 1) {
         this.heart.reset();
         this.flow.reset();
         this.sampler.reset();
         this.resetBreathing();
         this.nose = [];
+        this.wave = null;
+        this.measuringSince = null;
         this.publish(findProblem({ face: false, frameLuma: this.frameLuma } as Conditions)!);
       }
       return;
     }
     this.faceSeen = t;
+    this.measuringSince ??= t;
 
     const sample = this.sampler.sample(this.video, landmarks);
     this.frame = { t, landmarks, sample };
     const cond = this.conditions(t, landmarks, sample);
-    const problem = findProblem(cond);
+    const locked = this.reading.status === 'good';
+    // Before the first reading, advise at once. During one, only a lasting problem may interrupt.
+    const problem = this.debounce.update(t, findProblem(cond), locked ? undefined : 0.4);
 
-    // A big jump puts the old samples beyond repair; small ones the algorithm can absorb.
-    if (cond.motion > 0.16) {
+    if (cond.motion > LURCH) {
       this.heart.reset();
       this.flow.reset();
       this.resetBreathing();
+      this.measuringSince = t;
     }
     this.breathing.push(t, faceHeight(landmarks), this.shoulders.step(this.video, landmarks));
     this.heart.push(t, sample.regions);
-    this.magnifier.push(t, sample.cells, sample.coverage, problem ? null : this.reading.bpm, this.strength);
+    this.magnifier.push(t, sample.cells, sample.coverage, this.reading.bpm, this.strength);
     this.flow.push(t, sample.cells, sample.coverage);
-    if (this.mapping && !problem && this.reading.bpm !== null) this.flow.update(this.reading.bpm, sample.coverage);
+    if (this.mapping && this.reading.bpm !== null) this.flow.update(this.reading.bpm, sample.coverage);
+    this.log.push([t, ...sample.regions.flatMap((c) => c ?? [0, 0, 0]), sample.luma, cond.motion, cond.size, cond.yaw, this.reading.bpm ?? 0]);
+    if (this.log.length > 3600) this.log.shift();
 
     if (this.frameId % 3 === 0) this.wave = this.heart.wave();
     if (t < this.nextEstimate) {
@@ -223,7 +235,14 @@ export class Engine {
       this.good.push({ t, bpm: r.bpm });
       if (this.good.length > 400) this.good.shift();
       this.anchorBeat(r.bpm);
-    } else this.publish(r.filled < WINDOW_S - 0.2 ? 'measuring' : 'weak');
+    } else this.publish(t - this.measuringSince < 18 ? 'measuring' : 'weak');
+  }
+
+  /** The measured numbers as JSON, for replaying a session when a reading looks wrong. */
+  exportSignal(): string {
+    const columns = ['t', ...['forehead', 'right', 'left'].flatMap((r) => ['r', 'g', 'b'].map((c) => `${r}_${c}`)), 'luma', 'motion', 'size', 'yaw', 'shown'];
+    const start = this.log[0]?.[0] ?? 0;
+    return JSON.stringify({ columns, rows: this.log.map((r) => r.map((v, i) => Number((i ? v : v - start).toFixed(4)))) });
   }
 
   private measureRoom(): void {
