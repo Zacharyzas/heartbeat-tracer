@@ -66,6 +66,8 @@ export interface Person {
   /** The pulse disappears at this time, e.g. the light went bad. */
   until?: number;
   fps?: number;
+  /** Camera color noise that hits the whole face at once, so all regions agree on it. */
+  shared?: number;
   seed: number;
 }
 
@@ -84,6 +86,7 @@ export function person(p: Person): { times: number[]; colours: [number, number, 
   const glare = [0, 1, 2].map(() => walk(0.8));
   // Camera colour processing and compression wander separately in each channel; POS cannot cancel this.
   const chroma = Array.from({ length: 9 }, () => walk(0.25));
+  const whole = [0, 1, 2].map(() => walk(0.25));
   const side = [0.4, 1, -0.9];
   const resp = 0.2 + 0.08 * rand();
   const times: number[] = [];
@@ -104,12 +107,13 @@ export function person(p: Person): { times: number[]; colours: [number, number, 
     const e = 1 + 0.012 * exposure(dt);
     times.push(t);
     truth.push(hr);
+    const cast = whole.map((w) => (p.shared ?? 0) * w(dt));
     colours.push(
       [0, 1, 2].map((r) => {
         const light = e * (1 + side[r] * m + p.move * 0.004 * local[r](dt));
         const spec = p.move * 0.004 * glare[r](dt) + 0.02 * shift * side[r];
         const c = (j: number, a: number) =>
-          p.skin.rgb[j] * light * (1 - a * v) + 255 * spec + p.noise * (gauss(rand) + chroma[r * 3 + j](dt));
+          p.skin.rgb[j] * light * (1 - a * v) + 255 * spec + p.noise * (gauss(rand) + chroma[r * 3 + j](dt)) + cast[j];
         return [c(0, 0.43), c(1, 1), c(2, 0.69)] as [number, number, number];
       }),
     );

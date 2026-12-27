@@ -36,7 +36,7 @@ export class Waveform {
 
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(247,236,228,.16)';
+    ctx.strokeStyle = 'rgba(150,130,126,.35)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, mid);
@@ -79,7 +79,7 @@ export class Waveform {
       started = true;
     }
     ctx.stroke();
-    ctx.fillStyle = '#ffe1d6';
+    ctx.fillStyle = '#ff5a3c';
     ctx.beginPath();
     ctx.arc(head, tip, 4, 0, Math.PI * 2);
     ctx.fill();

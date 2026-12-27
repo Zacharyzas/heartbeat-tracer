@@ -20,6 +20,7 @@ function boot(): void {
     'bar',
     `<a class="brand" href="#monitor"><img src="./icon.svg" alt="" width="28" height="28" />Heartbeat Tracer</a>
      <nav aria-label="Main"></nav>
+     <button class="button quiet light" type="button" aria-pressed="false" hidden>Screen light</button>
      <button class="button quiet stop" type="button" hidden>Stop camera</button>`,
   );
   const main = el('main');
@@ -39,6 +40,14 @@ function boot(): void {
     nav.append(a);
   }
 
+  // A white page turns the laptop screen into a soft front light.
+  const light = $<HTMLButtonElement>(header, '.light');
+  const setLight = (on: boolean) => {
+    document.body.classList.toggle('lit', on);
+    light.setAttribute('aria-pressed', String(on));
+  };
+  light.addEventListener('click', () => setLight(!document.body.classList.contains('lit')));
+
   const stop = $<HTMLButtonElement>(header, '.stop');
   stop.addEventListener('click', () => {
     engine.stop();
@@ -53,7 +62,8 @@ function boot(): void {
   function route(): void {
     const id = location.hash.slice(1) in pages ? location.hash.slice(1) : 'monitor';
     const next = engine.running ? pages[id].view : welcome;
-    nav.hidden = stop.hidden = !engine.running;
+    nav.hidden = stop.hidden = light.hidden = !engine.running;
+    if (!engine.running) setLight(false);
     nav.querySelectorAll('a').forEach((a) => {
       if (a.hash === `#${id}`) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');

@@ -38,11 +38,23 @@ export const LURCH = 0.4;
 /** A problem must last this long before it interrupts a reading. */
 export const PATIENCE_S = 1.2;
 
+/** Too dark to carry any color signal at all. */
+const PITCH_DARK = 18;
+
+/**
+ * Problems serious enough to hide a pulse that has already been found. A dim or badly framed picture
+ * is not one of them: if the pulse still passes its own checks, the reading stands.
+ */
+export function findBlocker(c: Conditions): Status | null {
+  if (c.luma < PITCH_DARK) return 'too-dark';
+  return c.motion > MOVING ? 'moving' : null;
+}
+
 /** The first thing the user should fix, or null when the picture is fine. */
 export function findProblem(c: Conditions): Status | null {
   if (!c.face) return c.frameLuma < 18 ? 'too-dark' : 'no-face';
   // Dark skin in good light must not be called "too dark", so also look at the room.
-  if (c.luma < 28 || (c.luma < 50 && c.frameLuma < 45)) return 'too-dark';
+  if (c.luma < 24 || (c.luma < 40 && c.frameLuma < 38)) return 'too-dark';
   if (c.clipped > 0.25) return 'too-bright';
   if (c.offFrame) return 'off-frame';
   if (c.size < 0.16) return 'too-far';
@@ -56,7 +68,7 @@ export function findProblem(c: Conditions): Status | null {
 export const COPY: Record<Status, { title: string; hint: string }> = {
   'no-face': { title: 'Face not found', hint: 'Look at the camera with your whole face in view.' },
   'off-frame': { title: 'Center your face', hint: 'Part of your face is outside the picture.' },
-  'too-dark': { title: 'Too dark', hint: 'Turn on a lamp or face a window.' },
+  'too-dark': { title: 'Too dark', hint: 'Turn on Screen light, or a lamp in front of you.' },
   'too-bright': { title: 'Too bright', hint: 'Move out of direct light.' },
   'too-far': { title: 'Move closer', hint: 'About 50 cm from the camera works best.' },
   'too-close': { title: 'Move back', hint: 'About 50 cm from the camera works best.' },
@@ -64,7 +76,7 @@ export const COPY: Record<Status, { title: string; hint: string }> = {
   moving: { title: 'Hold still', hint: 'Rest your back and keep your head steady.' },
   'slow-camera': { title: 'Camera is running slowly', hint: 'More light usually fixes this.' },
   measuring: { title: 'Measuring', hint: 'Stay still for a few seconds.' },
-  weak: { title: 'Signal too weak', hint: 'Add soft light from the front and stay still.' },
+  weak: { title: 'Signal too weak', hint: 'Still looking. More light on your face will speed this up.' },
   good: { title: 'Good signal', hint: 'Keep still for a steady reading.' },
 };
 

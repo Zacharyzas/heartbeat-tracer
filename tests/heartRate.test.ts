@@ -64,7 +64,7 @@ describe('heart rate', () => {
 
 describe('people who move like people', () => {
   const average = (c: Omit<Person, 'seed' | 'bpm'>) => {
-    const all = Array.from({ length: 24 }, (_, s) => score(new HeartRateEstimator(3), { ...c, seed: s * 53 + 7, bpm: 52 + ((s * 37) % 80) }));
+    const all = Array.from({ length: 60 }, (_, s) => score(new HeartRateEstimator(3), { ...c, seed: s * 97 + 21, bpm: 52 + ((s * 37) % 80) }));
     const mean = (k: keyof Score) => all.reduce((a, v) => a + v[k], 0) / all.length;
     return { shown: mean('shown'), drops: mean('drops'), error: mean('error') };
   };
@@ -84,4 +84,18 @@ describe('people who move like people', () => {
   it('stays quiet when there is no pulse to find', () => {
     expect(average({ skin, move: 1, noise: 0.35, pulse: false }).shown).toBeLessThan(0.03);
   }, 30000);
+  it('is not fooled by color noise that hits the whole face at once', () => {
+    expect(average({ skin, move: 1.5, noise: 0.08, shared: 0.25, pulse: false }).shown).toBeLessThan(0.05);
+  }, 30000);
+  it('finds a clear pulse within 10 seconds', () => {
+    const est = new HeartRateEstimator(3);
+    const s = [1, 2, 3].map((seed) => skinSampler({ bpm: 72, skin: SKINS.medium, noise: 0.08, sway: 0.004, seed }));
+    let first = Infinity;
+    for (let i = 0; i < 600 && first === Infinity; i++) {
+      const t = i / 30;
+      est.push(t, s.map((f) => f(t)));
+      if (i % 15 === 0 && est.estimate().bpm !== null) first = t;
+    }
+    expect(first).toBeLessThan(10);
+  });
 });

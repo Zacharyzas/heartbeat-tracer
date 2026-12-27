@@ -1,14 +1,17 @@
 import { median } from './signal/dsp';
 import { BreathingEstimator, MIN_BREATH_S } from './signal/breathing';
 import { FlowMap } from './signal/flowMap';
-import { HeartRateEstimator, WINDOW_S, type Wave } from './signal/heartRate';
+import { HeartRateEstimator, type Wave } from './signal/heartRate';
 import { Magnifier } from './signal/magnify';
-import { COPY, Debounce, findProblem, LURCH, qualityScore, type Conditions, type Status } from './signal/quality';
+import { COPY, Debounce, findBlocker, findProblem, LURCH, qualityScore, type Conditions, type Status } from './signal/quality';
 import { openCamera } from './vision/camera';
 import { FaceTracker } from './vision/faceTracker';
 import { ShoulderTracker } from './vision/shoulders';
 import { OVAL, type Point } from './vision/regions';
 import { FaceSampler, type FaceSample } from './vision/sampler';
+
+/** How long a first reading usually takes in decent light. */
+const TYPICAL_START_S = 7;
 
 export interface Reading {
   status: Status;
@@ -155,7 +158,7 @@ export class Engine {
   private publish(status: Status, bpm: number | null = null): void {
     let { title, hint } = COPY[status];
     if (status === 'measuring') {
-      const left = Math.ceil(WINDOW_S - this.heart.filled);
+      const left = Math.ceil(TYPICAL_START_S - this.heart.filled);
       hint = left > 0 ? `Stay still for about ${left} more second${left === 1 ? '' : 's'}.` : 'Finding your pulse. Stay still.';
     }
     const quality = qualityScore(status, this.lastSnr, this.heart.filled);
@@ -204,7 +207,8 @@ export class Engine {
     const cond = this.conditions(t, landmarks, sample);
     const locked = this.reading.status === 'good';
     // Before the first reading, advise at once. During one, only a lasting problem may interrupt.
-    const problem = this.debounce.update(t, findProblem(cond), locked ? undefined : 0.4);
+    const advice = findProblem(cond);
+    const problem = this.debounce.update(t, locked ? findBlocker(cond) : advice, locked ? undefined : 0.6);
 
     if (cond.motion > LURCH) {
       this.heart.reset();
@@ -229,13 +233,14 @@ export class Engine {
     const r = this.heart.estimate();
     this.lastSnr = r.snr;
 
-    if (problem) this.publish(problem);
-    else if (r.bpm !== null) {
+    if (r.bpm !== null && (!problem || !findBlocker(cond))) {
       this.publish('good', r.bpm);
+      if (advice) this.reading.hint = COPY[advice].hint;
       this.good.push({ t, bpm: r.bpm });
       if (this.good.length > 400) this.good.shift();
       this.anchorBeat(r.bpm);
-    } else this.publish(t - this.measuringSince < 18 ? 'measuring' : 'weak');
+    } else if (problem) this.publish(problem);
+    else this.publish(t - this.measuringSince < 18 ? 'measuring' : 'weak');
   }
 
   /** The measured numbers as JSON, for replaying a session when a reading looks wrong. */

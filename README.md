@@ -28,9 +28,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 in Chrome, Edge or Safari, press **Start camera** and allow access. The first reading usually appears after 12–15 seconds, longer in poor light.
+Open http://localhost:5173 in Chrome, Edge or Safari, press **Start camera** and allow access. The first reading appears in about 6–10 seconds in good light, longer in poor light.
 
-For the best signal: sit still, face a window or lamp, and stay about 50 cm from the camera.
+For the best signal: sit still, face a window or lamp, and stay about 50 cm from the camera. In a dim room, press **Screen light** to light your face with the laptop screen.
 
 | Command | Purpose |
 |---|---|
@@ -93,7 +93,7 @@ The automated tests use *simulated* skin colors with a known pulse, across three
 
 - Movement, talking, dim or flickering light, heavy makeup and hair over the forehead all weaken the signal.
 - POS reduces the skin-tone gap but does not remove it. Darker skin returns less light, so good lighting matters more.
-- The signal check is not perfect. In simulations with no pulse at all, a false number was still shown about 1% of the time.
+- The signal check is not perfect. In simulations with no pulse at all, a false number was shown under 1% of the time in normal conditions and about 3% with heavy movement and color noise.
 - Before/after differences of a few BPM can be noise.
 
 ## Privacy

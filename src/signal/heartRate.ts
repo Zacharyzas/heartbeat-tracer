@@ -7,7 +7,7 @@ export const HR_LO = 0.7;
 export const HR_HI = 3.5;
 export const WINDOW_S = 10;
 /** Shortest stretch of clean video we are willing to estimate from. */
-export const MIN_WINDOW_S = 8;
+export const MIN_WINDOW_S = 4;
 /** Half-width of a spectral line for a Hann window of this length. */
 const LINE_HZ = 0.2;
 
@@ -15,12 +15,14 @@ const LINE_HZ = 0.2;
 const SHOW = 0.99;
 const HIDE = 0.6;
 /** Average signal-to-noise the pulse must also have: a tracker alone would always follow something. */
-const SHOW_DB = -0.5;
+const SHOW_DB = -1.5;
 const HIDE_DB = -3.5;
 /** At least two face regions must keep supporting the rate by this factor over the band average. */
 const MIN_AGREE = 1.6;
 /** The belief must last this many estimates (half-seconds) before the first number appears. */
-const PATIENCE = 8;
+const PATIENCE = 10;
+/** An unmistakable pulse, backed by several regions, is shown much sooner. */
+const CLEAR = { confidence: 0.995, db: 2, agree: 2.5, patience: 2 };
 
 export type RGB = readonly [number, number, number];
 
@@ -60,8 +62,10 @@ export class HeartRateEstimator {
   private readonly tracker = new RateTracker();
   private locked = false;
   private streak = 0;
+  private clearStreak = 0;
   private meanSnr: number | null = null;
   private agree = 1;
+  private steps = 0;
   private smooth: number | null = null;
   private weights: number[];
   private readonly count: number;
@@ -81,9 +85,10 @@ export class HeartRateEstimator {
     this.regions = this.emptyRegions();
     this.tracker.reset();
     this.locked = false;
-    this.streak = 0;
+    this.streak = this.clearStreak = 0;
     this.meanSnr = null;
     this.agree = 1;
+    this.steps = 0;
     this.smooth = null;
   }
 
@@ -165,12 +170,14 @@ export class HeartRateEstimator {
 
     // Middle region's support: high only if at least two of the three regions back this rate.
     const support = own.map((r) => r[at]).sort((a, b) => a - b)[own.length >> 1];
-    this.agree += 0.15 * (support - this.agree);
+    this.agree = this.steps++ === 0 ? support : this.agree + 0.15 * (support - this.agree);
     const trace = { bpm, confidence, agree: this.agree };
 
     const sure = confidence >= SHOW && this.meanSnr >= SHOW_DB;
     this.streak = sure ? this.streak + 1 : 0;
-    this.locked = this.locked ? confidence >= HIDE && this.meanSnr >= HIDE_DB && this.agree >= MIN_AGREE : this.streak >= PATIENCE;
+    const clear = confidence >= CLEAR.confidence && this.meanSnr >= CLEAR.db && this.agree >= CLEAR.agree;
+    this.clearStreak = clear ? this.clearStreak + 1 : 0;
+    this.locked = this.locked ? confidence >= HIDE && this.meanSnr >= HIDE_DB && this.agree >= MIN_AGREE : this.streak >= PATIENCE || this.clearStreak >= CLEAR.patience;
     if (!this.locked) {
       this.smooth = null;
       return { filled, snr: this.meanSnr, trace, bpm: null };

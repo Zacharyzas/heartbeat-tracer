@@ -37,7 +37,9 @@ p { text-wrap: pretty; }
 .bar nav a { color: var(--muted); text-decoration: none; padding: .5rem .85rem; border-radius: 99px; transition: color .15s, background .15s; }
 .bar nav a:hover { color: var(--bone); }
 .bar nav a[aria-current] { color: var(--bone); background: var(--raised-2); }
-.stop { margin-left: auto; }
+.light { margin-left: auto; }
+.light[aria-pressed='true'] { background: var(--bone); color: var(--ground); }
+.stop { margin-left: -1.25rem; }
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 2rem; padding: 1rem clamp(1rem, 3vw, 2.5rem) 1.25rem; color: var(--muted); font-size: .875rem; }
 .foot p:first-child { color: var(--bone); }
 
@@ -207,3 +209,18 @@ td .button { padding: .4rem .7rem; font-size: .9rem; }
 .signal { padding-left: 0; }
 .signal:hover { background: none; }
 .signal-note { color: var(--muted); font-size: .85rem; }
+
+/* Screen light: the page itself lights the face. Beat colors are off so the screen never pulses. */
+body.lit {
+  --ground: #ffffff;
+  --raised: #f1ebe8;
+  --raised-2: #eae1dd;
+  --line: #d3c4bf;
+  --bone: #1c1114;
+  --muted: #65514f;
+  --artery-soft: #b32d12;
+  --vein: #1c6f77;
+  color-scheme: light;
+}
+body.lit .bpm { --beat: 0 !important; }
+body.lit .brand img { border-radius: 8px; }
