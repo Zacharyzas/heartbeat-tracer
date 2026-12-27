@@ -1,6 +1,7 @@
 import { now, type Engine } from '../engine';
 import type { Stage } from '../render/stage';
 import { errorOf, signed, summarise, toMarkdown, type Trial } from '../signal/accuracy';
+import { SCAN_MAX_S, SCAN_S } from '../signal/timedScan';
 import { $, el, setText, type View } from './dom';
 import { QualityMeter } from './meter';
 
@@ -8,6 +9,7 @@ const KEY = 'heartbeat-tracer.trials';
 const COUNT_S = 30;
 /** Looking down to type usually breaks the signal, so a recent clean reading stays usable this long. */
 const FRESH_S = 60;
+const SCAN_FRESH_S = 90;
 
 function load(): Trial[] {
   try {
@@ -25,7 +27,8 @@ export class AccuracyView implements View {
     'view accuracy',
     `<div class="acc-side">
        <div class="acc-stage"></div>
-       <div class="acc-live"><span>App reading</span><strong class="acc-bpm">––</strong></div>
+       <div class="acc-live"><span>App reading</span><strong class="acc-bpm">––</strong><p class="acc-scan"></p>
+         <button type="button" class="button acc-again">Measure again</button></div>
        <div class="acc-meter"></div>
        <button type="button" class="button quiet signal">Save signal data</button>
        <p class="signal-note">For troubleshooting: the last 2 minutes of color measurements as numbers. No video or images.</p>
@@ -72,6 +75,8 @@ export class AccuracyView implements View {
   private counted: number | null = null;
   private readonly meter: QualityMeter;
   private readonly live = $(this.el, '.acc-bpm');
+  private readonly scanNote = $(this.el, '.acc-scan');
+  private readonly again = $<HTMLButtonElement>(this.el, '.acc-again');
   private readonly countNote = $(this.el, '.count-note');
   private readonly countGo = $<HTMLButtonElement>(this.el, '.count-go');
   private readonly countForm = $<HTMLFormElement>(this.el, '.count-form');
@@ -85,6 +90,7 @@ export class AccuracyView implements View {
   ) {
     this.meter = new QualityMeter(engine);
     $(this.el, '.acc-meter').append(this.meter.el);
+    this.again.addEventListener('click', () => engine.scan.restart());
     this.countGo.addEventListener('click', () => (this.countFrom === null ? this.startCount() : this.resetCount()));
     this.countForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -133,7 +139,7 @@ export class AccuracyView implements View {
 
   private endCount(from: number): void {
     this.countFrom = null;
-    this.counted = this.engine.averageBpm(from, from + COUNT_S, 10);
+    this.counted = this.engine.averageBpm(from, from + COUNT_S, 10) ?? this.engine.measure(from, from + COUNT_S);
     this.countGo.hidden = true;
     this.countGo.textContent = 'Start 30-second count';
     this.countForm.hidden = false;
@@ -149,6 +155,10 @@ export class AccuracyView implements View {
   private appReading(t: number): { bpm: number; from: string } | null {
     if (this.counted !== null) return { bpm: this.counted, from: 'averaged over your count' };
     const last = this.engine.lastGood;
+    const scan = this.engine.scan.state;
+    if (scan.bpm !== null && t - scan.at < SCAN_FRESH_S) {
+      return { bpm: scan.bpm, from: `${Math.round(scan.elapsed)}-second reading` };
+    }
     if (!last || t - last.t > FRESH_S) return null;
     const bpm = this.engine.averageBpm(last.t - 8, last.t, 1) ?? last.bpm;
     const age = Math.round(t - last.t);
@@ -169,7 +179,7 @@ export class AccuracyView implements View {
       return;
     }
     if (!app) {
-      this.say('There is no clean app reading from the last minute. Hold still until a number appears, then log.', true);
+      this.say('There is no clean app reading from the last minute. Press “Measure again”, wait for a number, then log.', true);
       return;
     }
     this.trials.push({
@@ -248,15 +258,22 @@ export class AccuracyView implements View {
 
   update(t: number): void {
     this.meter.update();
-    const { bpm } = this.engine.reading;
-    setText(this.live, bpm === null ? '––' : String(Math.round(bpm)));
+    const scan = this.engine.scan.state;
     if (this.countFrom !== null) {
       const left = COUNT_S - (t - this.countFrom);
       if (left <= 0) this.endCount(this.countFrom);
       else setText(this.countNote, `Counting… ${Math.ceil(left)} s left`);
     }
     const ready = this.appReading(t);
-    const label = ready ? `Will log ${Math.round(ready.bpm)} BPM (${ready.from})` : 'No clean reading yet';
-    setText(this.live.previousElementSibling!, bpm === null && ready ? label : 'App reading');
+    setText(this.live, ready ? String(Math.round(ready.bpm)) : '––');
+    const note = ready
+      ? `Will log this (${ready.from}).`
+      : scan.phase === 'running'
+        ? `Measuring, ${Math.max(1, Math.ceil((scan.elapsed > SCAN_S ? SCAN_MAX_S : SCAN_S) - scan.elapsed))} s left`
+        : scan.phase === 'waiting'
+          ? 'Look at the camera to start.'
+          : 'No recent reading. Press “Measure again”.';
+    setText(this.scanNote, note);
+    this.again.hidden = scan.phase === 'running' || scan.phase === 'waiting';
   }
 }

@@ -57,7 +57,7 @@ export function findProblem(c: Conditions): Status | null {
   if (c.luma < 24 || (c.luma < 40 && c.frameLuma < 38)) return 'too-dark';
   if (c.clipped > 0.25) return 'too-bright';
   if (c.offFrame) return 'off-frame';
-  if (c.size < 0.16) return 'too-far';
+  if (c.size < 0.09) return 'too-far';
   if (c.size > 0.95) return 'too-close';
   if (c.yaw > 0.3) return 'turned';
   if (c.motion > MOVING) return 'moving';
@@ -70,13 +70,13 @@ export const COPY: Record<Status, { title: string; hint: string }> = {
   'off-frame': { title: 'Center your face', hint: 'Part of your face is outside the picture.' },
   'too-dark': { title: 'Too dark', hint: 'Turn on Screen light, or a lamp in front of you.' },
   'too-bright': { title: 'Too bright', hint: 'Move out of direct light.' },
-  'too-far': { title: 'Move closer', hint: 'About 50 cm from the camera works best.' },
+  'too-far': { title: 'Move closer', hint: 'You are too far away to read. Try an arm’s length or two.' },
   'too-close': { title: 'Move back', hint: 'About 50 cm from the camera works best.' },
   turned: { title: 'Face the camera', hint: 'Look straight ahead.' },
-  moving: { title: 'Hold still', hint: 'Rest your back and keep your head steady.' },
+  moving: { title: 'Moving a lot', hint: 'Settle back in your chair for a moment.' },
   'slow-camera': { title: 'Camera is running slowly', hint: 'More light usually fixes this.' },
-  measuring: { title: 'Measuring', hint: 'Stay still for a few seconds.' },
-  weak: { title: 'Signal too weak', hint: 'Still looking. More light on your face will speed this up.' },
+  measuring: { title: 'Measuring', hint: 'Looking for your live pulse.' },
+  weak: { title: 'Faint pulse', hint: 'Too faint to follow live. More light on your face helps.' },
   good: { title: 'Good signal', hint: 'Keep still for a steady reading.' },
 };
 

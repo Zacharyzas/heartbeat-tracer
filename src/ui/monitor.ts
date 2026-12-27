@@ -1,6 +1,7 @@
 import type { Engine } from '../engine';
 import type { Stage, StageMode } from '../render/stage';
 import { Waveform } from '../render/waveform';
+import { SCAN_MAX_S, SCAN_S } from '../signal/timedScan';
 import { $, el, setText, type View } from './dom';
 import { QualityMeter } from './meter';
 
@@ -36,7 +37,12 @@ export class MonitorView implements View {
        <div class="readout">
          <h1 class="readout-label">Heart rate</h1>
          <div class="bpm" aria-live="off"><span class="bpm-number">––</span><span class="bpm-unit">BPM</span></div>
-         <div class="quality-slot"></div>
+         <div class="scan">
+           <div class="scan-bar" role="progressbar" aria-label="Reading progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+           <p class="scan-note" aria-live="polite"></p>
+           <button type="button" class="button primary again">Measure again</button>
+         </div>
+         <div class="live"><h2>Live</h2><p><span class="live-number">––</span> BPM</p><div class="quality-slot"></div></div>
          <div class="breaths"><h2>Breathing</h2><p><span class="breaths-number"></span> <span class="breaths-note"></span></p></div>
        </div>
      </div>
@@ -46,6 +52,12 @@ export class MonitorView implements View {
   private mode: StageMode = 'live';
   private readonly number = $(this.el, '.bpm-number');
   private readonly bpm = $(this.el, '.bpm');
+  private readonly label = $(this.el, '.readout-label');
+  private readonly unit = $(this.el, '.bpm-unit');
+  private readonly bar = $(this.el, '.scan-bar');
+  private readonly scanNote = $(this.el, '.scan-note');
+  private readonly again = $<HTMLButtonElement>(this.el, '.again');
+  private readonly live = $(this.el, '.live-number');
   private readonly slot = $(this.el, '.monitor-stage');
   private readonly note = $(this.el, '.stage-note');
   private readonly breaths = $(this.el, '.breaths-number');
@@ -69,6 +81,7 @@ export class MonitorView implements View {
     $<HTMLInputElement>(this.el, '.strength').addEventListener('input', (e) => {
       engine.strength = Number((e.target as HTMLInputElement).value);
     });
+    this.again.addEventListener('click', () => engine.scan.restart());
     this.compare.addEventListener('change', () => this.setMode(this.mode));
     this.setMode('live');
   }
@@ -100,12 +113,12 @@ export class MonitorView implements View {
     // Change the digits only when the value has clearly moved, so 71.5 does not flicker between 71 and 72.
     if (reading.bpm === null) this.shown = null;
     else if (this.shown === null || Math.abs(reading.bpm - this.shown) > 0.8) this.shown = Math.round(reading.bpm);
-    setText(this.number, this.shown === null ? '––' : String(this.shown));
+    setText(this.live, this.shown === null ? '––' : String(this.shown));
+    this.showScan();
     setText(this.breaths, reading.breaths === null ? '' : String(Math.round(reading.breaths)));
     setText(this.breathsNote, reading.breaths === null ? reading.breathNote : 'breaths per minute');
-    this.bpm.classList.toggle('empty', reading.bpm === null);
     this.bpm.style.setProperty('--beat', this.engine.beatLevel(now).toFixed(3));
-    const blocked = !['good', 'measuring', 'weak'].includes(reading.status);
+    const blocked = ['no-face', 'off-frame', 'too-dark', 'too-far'].includes(reading.status);
     this.note.hidden = !blocked;
     if (blocked) setText(this.note, reading.title);
     if (this.mode === 'mirror') {
@@ -115,5 +128,34 @@ export class MonitorView implements View {
     if (this.mode === 'map') setText(this.mapNote, reading.bpm === null ? 'Waiting for a clean pulse' : '');
     this.meter.update();
     this.wave.draw(now);
+  }
+
+  /** The big readout: a countdown while recording, then one number that stays. */
+  private showScan(): void {
+    const { phase, elapsed, bpm } = this.engine.scan.state;
+    const { reading } = this.engine;
+    const extra = elapsed > SCAN_S;
+    const total = extra ? SCAN_MAX_S : SCAN_S;
+    const running = phase === 'running';
+    this.el.dataset.scan = phase;
+    const lost = running && reading.status === 'no-face';
+    setText(this.number, running ? String(Math.max(1, Math.ceil(total - elapsed))) : bpm === null ? '––' : String(Math.round(bpm)));
+    setText(this.unit, running ? 'seconds left' : 'BPM');
+    setText(this.label, phase === 'done' ? 'Your heart rate' : running ? 'Measuring' : 'Heart rate');
+    const note = {
+      waiting: 'Look at the camera to start a 30-second reading.',
+      running: lost
+        ? 'Look back at the camera to continue.'
+        : extra
+          ? 'Your pulse is faint, so this needs a little longer.'
+          : 'Sit comfortably. Small movements are fine.',
+      done: `Measured over ${Math.round(elapsed)} seconds.`,
+      failed: 'No clear pulse this time. Face a window or lamp, or press Screen light, then try again.',
+    }[phase];
+    setText(this.scanNote, note);
+    const share = running ? Math.min(1, elapsed / total) : phase === 'waiting' ? 0 : 1;
+    (this.bar.firstElementChild as HTMLElement).style.transform = `scaleX(${share.toFixed(3)})`;
+    this.bar.setAttribute('aria-valuenow', String(Math.round(share * 100)));
+    this.again.hidden = phase !== 'done' && phase !== 'failed';
   }
 }

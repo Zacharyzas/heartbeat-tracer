@@ -116,7 +116,7 @@ export class HeartRateEstimator {
 
   private regionPulse(k: number, n: number, tEnd: number): Float64Array {
     const [r, g, b] = this.regions[k].map((c) => resample(this.times, c, tEnd, n, RATE));
-    return bandpass(pos(r, g, b, RATE, true), HR_LO, HR_HI, RATE);
+    return bandpass(pos(r, g, b, RATE, 1), HR_LO, HR_HI, RATE);
   }
 
   private pulses(): { list: Float64Array[]; tEnd: number } | null {

@@ -8,7 +8,7 @@
  *
  * Output is flipped so that up means more blood (skin gets darker as blood arrives).
  */
-export function pos(r: Float64Array, g: Float64Array, b: Float64Array, rate: number, even = false): Float64Array {
+export function pos(r: Float64Array, g: Float64Array, b: Float64Array, rate: number, evenness = 0): Float64Array {
   const n = r.length;
   const win = Math.min(n, Math.round(1.6 * rate));
   const out = new Float64Array(n);
@@ -55,8 +55,9 @@ export function pos(r: Float64Array, g: Float64Array, b: Float64Array, rate: num
       s1[i] = s1[i] - m1 + alpha * (s2[i] - m2);
       power += s1[i] * s1[i];
     }
-    // `even`: give every slice the same loudness, so one sudden movement cannot drown the other slices.
-    const scale = even ? 1 / Math.sqrt(power / win + 1e-12) : 1;
+    // evenness 1 gives every slice the same loudness, so one sudden movement cannot drown the others.
+    // evenness 2 goes further and trusts calm slices more than shaky ones.
+    const scale = evenness ? (power / win + 1e-12) ** (-evenness / 2) : 1;
     for (let i = 0; i < win; i++) {
       out[start + i] -= s1[i] * scale;
       hits[start + i]++;

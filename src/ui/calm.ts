@@ -6,6 +6,8 @@ import { QualityMeter } from './meter';
 
 type Step = 'intro' | 'before' | 'breathe' | 'after' | 'result';
 const BASELINE_READINGS = 14; // about 7 s of good signal
+/** Without a live reading, the recording itself is checked at these moments. */
+const BASELINE_CHECKS = [15, 20, 30];
 const AFTER_WINDOW_S = 12;
 
 /** One minute of guided breathing with a before/after heart rate. */
@@ -36,6 +38,7 @@ export class CalmView implements View {
   private before: number | null = null;
   private after: number | null = null;
   private started = 0;
+  private check = 0;
   private readonly title = $(this.el, 'h1');
   private readonly sub = $(this.el, '.calm-sub');
   private readonly go = $<HTMLButtonElement>(this.el, '.go');
@@ -79,6 +82,7 @@ export class CalmView implements View {
     }
     if (step === 'before') {
       this.before = this.after = null;
+      this.check = 0;
       this.title.textContent = 'Just sit for a moment';
       this.alt.textContent = 'Start without a reading';
     }
@@ -140,11 +144,15 @@ export class CalmView implements View {
     if (this.step === 'before') {
       const got = this.engine.readingsSince(this.since);
       const { reading } = this.engine;
-      setText(this.sub, reading.bpm !== null ? 'Reading your starting heart rate.' : `${reading.title}. ${reading.hint}`);
+      setText(this.sub, ['no-face', 'off-frame', 'too-dark', 'too-far'].includes(reading.status) ? `${reading.title}. ${reading.hint}` : 'Reading your starting heart rate. This takes up to 30 seconds.');
       this.alt.hidden = elapsed < 20;
       if (got.length >= BASELINE_READINGS) {
         this.before = this.engine.averageBpm(this.since, t);
         this.enter('breathe');
+      } else if (elapsed >= BASELINE_CHECKS[this.check]) {
+        this.check++;
+        this.before = this.engine.measure(this.since, t);
+        if (this.before !== null) this.enter('breathe');
       }
     } else if (this.step === 'breathe') {
       const b = breathAt(elapsed);
@@ -165,7 +173,7 @@ export class CalmView implements View {
   }
 
   private finish(t: number): void {
-    this.after = this.engine.averageBpm(t - AFTER_WINDOW_S, t, 12);
+    this.after = this.engine.averageBpm(t - AFTER_WINDOW_S, t, 12) ?? this.engine.measure(t - 30, t);
     // Only ask for extra stillness if there is something to compare it with.
     this.enter(this.after === null && this.before !== null ? 'after' : 'result');
   }

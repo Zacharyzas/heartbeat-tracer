@@ -4,14 +4,12 @@ import { FlowMap } from './signal/flowMap';
 import { HeartRateEstimator, type Wave } from './signal/heartRate';
 import { Magnifier } from './signal/magnify';
 import { COPY, Debounce, findBlocker, findProblem, LURCH, qualityScore, type Conditions, type Status } from './signal/quality';
+import { measure, TimedScan } from './signal/timedScan';
 import { openCamera } from './vision/camera';
 import { FaceTracker } from './vision/faceTracker';
 import { ShoulderTracker } from './vision/shoulders';
 import { OVAL, type Point } from './vision/regions';
 import { FaceSampler, type FaceSample } from './vision/sampler';
-
-/** How long a first reading usually takes in decent light. */
-const TYPICAL_START_S = 7;
 
 export interface Reading {
   status: Status;
@@ -61,6 +59,9 @@ export class Engine {
   reading: Reading = { status: 'no-face', ...COPY['no-face'], quality: 0, bpm: null, breaths: null, breathNote: '' };
   running = false;
   onLost: (message: string) => void = () => {};
+
+  /** The 30-second reading. */
+  readonly scan = new TimedScan();
 
   private good: TimedBpm[] = [];
   private readonly debounce = new Debounce();
@@ -131,6 +132,7 @@ export class Engine {
     this.ticks = [];
     this.lastSnr = -20;
     this.beatAnchor = null;
+    this.scan.restart();
     this.publish('no-face');
   }
 
@@ -156,11 +158,8 @@ export class Engine {
   }
 
   private publish(status: Status, bpm: number | null = null): void {
-    let { title, hint } = COPY[status];
-    if (status === 'measuring') {
-      const left = Math.ceil(TYPICAL_START_S - this.heart.filled);
-      hint = left > 0 ? `Stay still for about ${left} more second${left === 1 ? '' : 's'}.` : 'Finding your pulse. Stay still.';
-    }
+    const { hint } = COPY[status];
+    let { title } = COPY[status];
     const quality = qualityScore(status, this.lastSnr, this.heart.filled);
     if (status === 'good' && quality >= 85) title = 'Excellent signal';
     const usable = status === 'good' || status === 'measuring' || status === 'weak';
@@ -223,6 +222,7 @@ export class Engine {
     if (this.mapping && this.reading.bpm !== null) this.flow.update(this.reading.bpm, sample.coverage);
     this.log.push([t, ...sample.regions.flatMap((c) => c ?? [0, 0, 0]), sample.luma, cond.motion, cond.size, cond.yaw, this.reading.bpm ?? 0]);
     if (this.log.length > 3600) this.log.shift();
+    this.scan.step(t, this.log, this.reading.bpm);
 
     if (this.frameId % 3 === 0) this.wave = this.heart.wave();
     if (t < this.nextEstimate) {
@@ -310,6 +310,11 @@ export class Engine {
   averageBpm(from: number, to: number, min = 6): number | null {
     const v = this.good.filter((g) => g.t >= from && g.t <= to).map((g) => g.bpm);
     return v.length >= min ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
+
+  /** Heart rate over a past stretch of time. Finds fainter pulses than the live reading can. */
+  measure(from: number, to: number): number | null {
+    return measure(this.log, from, to, this.averageBpm(from, to));
   }
 
   /** Good readings taken since a moment in time. */

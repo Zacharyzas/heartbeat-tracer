@@ -137,6 +137,8 @@ export class FaceSampler {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, CROP, CROP);
     ctx.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+    // Average all the camera's pixels when shrinking, instead of skipping some.
+    ctx.imageSmoothingQuality = 'medium';
     ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
     const px = ctx.getImageData(0, 0, CROP, CROP).data;
 

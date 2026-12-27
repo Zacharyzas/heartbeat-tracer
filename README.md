@@ -12,7 +12,8 @@ Built for **Cosmo Hacks 2026** (theme: *Tech for Student & Community Life*).
 
 | Feature | What you see |
 |---|---|
-| **Live heart rate** | A large BPM number, a live pulse waveform, and a signal meter that tells you what to fix ("Too dark", "Hold still", "Face not found"). If the signal is not good enough, no number is shown. |
+| **30-second reading** | Look at the camera while it counts down, then get one number that stays on screen. It finishes early when your pulse is clear, and takes up to 45 seconds when it is faint. |
+| **Live heart rate** | A BPM number that follows you moment by moment, a pulse waveform, and a signal meter. If the signal is not good enough, no number is shown. |
 | **Pulse Mirror** | Your own video with the pulse's color change amplified, so your face visibly flushes with each beat. *Compare* shows the untouched picture beside it. |
 | **Blood flow** | A heat map of *pulse strength* across your face. |
 | **Breathing** | Breaths per minute, from the slow rise and fall of your face and shoulders. |
@@ -28,9 +29,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 in Chrome, Edge or Safari, press **Start camera** and allow access. The first reading appears in about 6–10 seconds in good light, longer in poor light.
+Open http://localhost:5173 in Chrome, Edge or Safari, press **Start camera** and allow access. The 30-second reading starts by itself as soon as it sees your face.
 
-For the best signal: sit still, face a window or lamp, and stay about 50 cm from the camera. In a dim room, press **Screen light** to light your face with the laptop screen.
+For the best signal, face a window or lamp and sit comfortably. Small movements are fine. In a dim room, press **Screen light** to light your face with the laptop screen.
 
 | Command | Purpose |
 |---|---|
@@ -66,6 +67,8 @@ This builds the app and pushes the result to the `gh-pages` branch. For your own
 6. **Follow it.** A tracker keeps a probability for every BPM from 42 to 210 and updates it with each new spectrum. A real pulse keeps gathering support at one rate, while noise jumps around. This is what keeps the number steady when you shift in your chair.
 7. **Check.** The pulse has to stand out from the noise, last several seconds, and be supported by at least two of the three skin regions. Otherwise the app shows a tip instead of a number.
 
+**The 30-second reading** works differently from the live number. The live number has to be sure at every moment, so it needs a strong signal. The 30-second reading records first and decides afterwards. It looks for the one path through time, letting the heart rate drift a little, that has the most support over the whole recording (the Viterbi algorithm). A faint pulse that never wins any single moment can still win overall. Two checks must pass before a number appears: the path has to clearly beat every rival rate, and the color change has to look like blood, which dims green much more than red. Camera color noise has no such preference.
+
 **Why POS.** The simplest method watches only the green channel. It is easily fooled by movement and lighting, and does worse on darker skin, where the pulse signal is smaller. POS (*Plane-Orthogonal-to-Skin*) fixes much of this in two steps:
 
 - It divides each color by its own recent average, which removes most of the influence of skin tone and lamp color.
@@ -93,7 +96,7 @@ The automated tests use *simulated* skin colors with a known pulse, across three
 
 - Movement, talking, dim or flickering light, heavy makeup and hair over the forehead all weaken the signal.
 - POS reduces the skin-tone gap but does not remove it. Darker skin returns less light, so good lighting matters more.
-- The signal check is not perfect. In simulations with no pulse at all, a false number was shown under 1% of the time in normal conditions and about 3% with heavy movement and color noise.
+- The signal check is not perfect. In simulations with no pulse at all, about 1% of 30-second readings still gave a false number, and 1 of 19 did in a harsher browser test with constant movement and strong camera color noise. The live number was falsely shown under 1% of the time in normal conditions and about 3% with heavy movement and color noise.
 - Before/after differences of a few BPM can be noise.
 
 ## Privacy
