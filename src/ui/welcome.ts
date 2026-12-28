@@ -4,8 +4,8 @@ import { $, el, type View } from './dom';
 
 const STEPS = [
   {
-    title: 'Sit still',
-    text: 'Rest your back and keep your head steady.',
+    title: 'Sit comfortably',
+    text: 'Small movements are fine. Rest your back if you can.',
     icon: '<circle cx="24" cy="14" r="7"/><path d="M10 41c0-10 6-16 14-16s14 6 14 16"/><path d="M5 12v6M43 12v6"/>',
   },
   {
@@ -14,8 +14,8 @@ const STEPS = [
     icon: '<circle cx="13" cy="24" r="6"/><path d="M13 10v3M13 35v3M3.5 14.5l2 2M3.5 33.5l2-2M22.500 14.500l-2 2M22.500 33.500l-2-2"/><path d="M42 11c-7 0-11 5-11 11l-3 5h3v5c0 2 1 3 3 3h2v5"/>',
   },
   {
-    title: 'Stay about 50 cm away',
-    text: 'Roughly an arm’s length from the camera.',
+    title: 'Stay in the picture',
+    text: 'Sit where you normally would. Your whole face should be in view.',
     icon: '<path d="M5 14v22h4V14z"/><circle cx="38" cy="18" r="6"/><path d="M30 39c0-7 3-11 8-11s7 3 7 8"/><path d="M14 25h13M17 22l-3 3 3 3M24 22l3 3-3 3"/>',
   },
 ];

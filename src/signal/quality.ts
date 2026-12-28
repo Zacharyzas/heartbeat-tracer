@@ -71,13 +71,13 @@ export const COPY: Record<Status, { title: string; hint: string }> = {
   'too-dark': { title: 'Too dark', hint: 'Turn on Screen light, or a lamp in front of you.' },
   'too-bright': { title: 'Too bright', hint: 'Move out of direct light.' },
   'too-far': { title: 'Move closer', hint: 'You are too far away to read. Try an arm’s length or two.' },
-  'too-close': { title: 'Move back', hint: 'About 50 cm from the camera works best.' },
+  'too-close': { title: 'Move back', hint: 'Leave a little room around your face.' },
   turned: { title: 'Face the camera', hint: 'Look straight ahead.' },
   moving: { title: 'Moving a lot', hint: 'Settle back in your chair for a moment.' },
   'slow-camera': { title: 'Camera is running slowly', hint: 'More light usually fixes this.' },
   measuring: { title: 'Measuring', hint: 'Looking for your live pulse.' },
   weak: { title: 'Faint pulse', hint: 'Too faint to follow live. More light on your face helps.' },
-  good: { title: 'Good signal', hint: 'Keep still for a steady reading.' },
+  good: { title: 'Good signal', hint: 'You’re all set. Small movements are fine.' },
 };
 
 /** 0..100 for the meter. Only a locked pulse can reach the upper half. */

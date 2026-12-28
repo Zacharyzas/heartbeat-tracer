@@ -20,8 +20,8 @@ function boot(): void {
     'bar',
     `<a class="brand" href="#monitor"><img src="./icon.svg" alt="" width="28" height="28" />Heartbeat Tracer</a>
      <nav aria-label="Main"></nav>
-     <button class="button quiet light" type="button" aria-pressed="false" hidden>Screen light</button>
-     <button class="button quiet stop" type="button" hidden>Stop camera</button>`,
+     <button class="button quiet light" type="button" aria-label="Screen light" aria-pressed="false" hidden><span class="long">Screen light</span><span class="short">Light</span></button>
+     <button class="button quiet stop" type="button" aria-label="Stop camera" hidden><span class="long">Stop camera</span><span class="short">Stop</span></button>`,
   );
   const main = el('main');
   const footer = el('footer', 'foot', '<p>Not a medical device.</p><p>Runs entirely on this device. No video or data is sent anywhere.</p>');
