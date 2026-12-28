@@ -56,6 +56,11 @@ export class FaceSampler {
     return this.maskCtx.canvas;
   }
 
+  /** The face-locked picture the colors are read from, for display. */
+  get cropCanvas(): HTMLCanvasElement {
+    return this.crop.canvas;
+  }
+
   reset(): void {
     this.pose = null;
     this.frame = 0;

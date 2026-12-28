@@ -30,6 +30,7 @@ export class WelcomeView implements View {
        <div class="start-row"><button class="button primary start" type="button">Start camera</button>
          <button class="button try" type="button">Try a sample face</button></div>
        <p class="start-note" role="status">Your video is processed on this device and never uploaded.</p>
+       <p class="how-link"><a href="#how">How does it work?</a></p>
      </div>
      <canvas class="hero" aria-hidden="true"></canvas>
      <ul class="steps">${STEPS.map(

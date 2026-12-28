@@ -7,6 +7,7 @@ import { $, el, type View } from './ui/dom';
 import { AccuracyView } from './ui/accuracy';
 import { CalmView } from './ui/calm';
 import { DuoView } from './ui/duo';
+import { HowView } from './ui/how';
 import { MonitorView } from './ui/monitor';
 import { SampleBar } from './ui/sampleBar';
 import { WelcomeView } from './ui/welcome';
@@ -30,6 +31,8 @@ function boot(): void {
   const welcome = new WelcomeView(engine, () => route());
   const sampleBar = new SampleBar(engine, () => {
     engine.stop();
+    // The welcome page is where camera problems are explained.
+    if (location.hash === '#how') history.replaceState(null, '', '#monitor');
     route();
     void welcome.start();
   });
@@ -41,6 +44,7 @@ function boot(): void {
     monitor: { label: 'Monitor', view: new MonitorView(engine, stage) },
     duo: { label: 'Two Hearts', view: new DuoView(engine, stage) },
     calm: { label: 'Calm Before the Test', view: new CalmView(engine, stage) },
+    how: { label: 'How it works', view: new HowView(engine, () => route()) },
     accuracy: { label: 'Accuracy', view: new AccuracyView(engine, stage) },
   };
   const nav = $(header, 'nav');
@@ -71,7 +75,7 @@ function boot(): void {
   let current: View | null = null;
   function route(): void {
     const id = location.hash.slice(1) in pages ? location.hash.slice(1) : 'monitor';
-    const next = engine.running ? pages[id].view : welcome;
+    const next = engine.running || id === 'how' ? pages[id].view : welcome;
     nav.hidden = stop.hidden = light.hidden = !engine.running;
     if (!engine.running) setLight(false);
     nav.querySelectorAll('a').forEach((a) => {
