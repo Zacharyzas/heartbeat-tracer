@@ -4,6 +4,7 @@ import './styles.css';
 import { Engine, now } from './engine';
 import { Stage } from './render/stage';
 import { $, el, type View } from './ui/dom';
+import { saveForOffline } from './offline';
 import { AccuracyView } from './ui/accuracy';
 import { CalmView } from './ui/calm';
 import { DuoView } from './ui/duo';
@@ -27,7 +28,7 @@ function boot(): void {
      <button class="button quiet stop" type="button" aria-label="Stop camera" hidden><span class="long">Stop camera</span><span class="short">Stop</span></button>`,
   );
   const main = el('main');
-  const footer = el('footer', 'foot', '<p>Not a medical device.</p><p>Runs entirely on this device. No video or data is sent anywhere.</p>');
+  const footer = el('footer', 'foot', '<p>Not a medical device.</p><p>Runs entirely on this device. No video or data is sent anywhere.<span class="saved" hidden> Works offline: turn off your Wi-Fi and try it.</span></p>');
   const welcome = new WelcomeView(engine, () => route());
   const sampleBar = new SampleBar(engine, () => {
     engine.stop();
@@ -102,7 +103,15 @@ function boot(): void {
   requestAnimationFrame(loop);
 
   // Fetch the face tracker early so the camera opens straight into tracking.
-  setTimeout(() => engine.preload().catch(() => {}), 600);
+  // Saving for offline waits its turn, so it never slows down the first start.
+  setTimeout(
+    () =>
+      void engine
+        .preload()
+        .catch(() => {})
+        .then(() => saveForOffline(() => ($(footer, '.saved').hidden = false))),
+    600,
+  );
 }
 
 try {
