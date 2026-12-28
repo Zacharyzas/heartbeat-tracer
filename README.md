@@ -12,13 +12,19 @@ Built for **Cosmo Hacks 2026** (theme: *Tech for Student & Community Life*).
 
 | Feature | What you see |
 |---|---|
-| **30-second reading** | Look at the camera while it counts down, then get one number that stays on screen. It finishes early when your pulse is clear, and takes up to 45 seconds when it is faint. |
+| **30-second reading** | Look at the camera while it counts down, then get one number that stays on screen. It can finish in 10 seconds when your pulse is very clear, and takes up to 45 when it is faint. |
+| **Two Hearts** | Sit next to a friend and see both heartbeats at once, side by side, from one webcam. |
 | **Live heart rate** | A BPM number that follows you moment by moment, a pulse waveform, and a signal meter. If the signal is not good enough, no number is shown. |
 | **Pulse Mirror** | Your own video with the pulse's color change amplified, so your face visibly flushes with each beat. *Compare* shows the untouched picture beside it. |
 | **Blood flow** | A heat map of *pulse strength* across your face. |
 | **Breathing** | Breaths per minute, from the slow rise and fall of your face and shoulders. |
 | **Calm Before the Test** | One minute of guided breathing for students, with heart rate before and after. |
+| **How it works** | Every step of the measurement, from skin to number, running live on your own face. |
 | **Accuracy test** | Log a reference BPM next to the app's reading and export the results as a markdown table. |
+
+**No webcam?** Press **Try a sample face**. A drawn face with a made-up pulse replaces the camera, and nothing else changes: the app has to find the pulse from the picture. Move the slider to change the true heart rate and watch it catch up. Sample readings are always labeled and can’t be added to the accuracy log.
+
+**No internet?** After the first visit the whole app is saved in your browser and works offline.
 
 ## Run it
 
@@ -59,7 +65,7 @@ This builds the app and pushes the result to the `gh-pages` branch. For your own
 
 **From video to BPM**
 
-1. **Find skin.** MediaPipe Face Landmarker tracks the face. The app reads the forehead and both cheeks, leaving out the eyes, brows and mouth because they move.
+1. **Find skin.** MediaPipe Face Landmarker tracks the face. The app reads the forehead and both sides of the face, leaving out the eyes, brows and lips because they move. That is about 65% of the visible skin. More skin means more pixels to average, which helps most with faint pulses, dim rooms and sitting farther away.
 2. **Average.** Thousands of pixels per region become one red, green and blue value per frame. Averaging cancels camera noise.
 3. **POS.** The three colors are turned into one pulse signal (explained below).
 4. **Filter.** Only 0.7–3.5 Hz is kept, which is 42–210 beats per minute.
@@ -67,12 +73,14 @@ This builds the app and pushes the result to the `gh-pages` branch. For your own
 6. **Follow it.** A tracker keeps a probability for every BPM from 42 to 210 and updates it with each new spectrum. A real pulse keeps gathering support at one rate, while noise jumps around. This is what keeps the number steady when you shift in your chair.
 7. **Check.** The pulse has to stand out from the noise, last several seconds, and be supported by at least two of the three skin regions. Otherwise the app shows a tip instead of a number.
 
-**The 30-second reading** works differently from the live number. The live number has to be sure at every moment, so it needs a strong signal. The 30-second reading records first and decides afterwards. It looks for the one path through time, letting the heart rate drift a little, that has the most support over the whole recording (the Viterbi algorithm). A faint pulse that never wins any single moment can still win overall. Two checks must pass before a number appears: the path has to clearly beat every rival rate, and the color change has to look like blood, which dims green much more than red. Camera color noise has no such preference.
+**The 30-second reading** works differently from the live number. The live number has to be sure at every moment, so it needs a strong signal. The 30-second reading records first and decides afterwards. It looks for the one path through time, letting the heart rate drift a little, that has the most support over the whole recording (the Viterbi algorithm). A faint pulse that never wins any single moment can still win overall. Moments when your head was moving count for less. Two checks must pass before a number appears: the path has to clearly beat every rival rate, and the color change has to look like blood, which dims green much more than red. Camera color noise has no such preference.
 
 **Why POS.** The simplest method watches only the green channel. It is easily fooled by movement and lighting, and does worse on darker skin, where the pulse signal is smaller. POS (*Plane-Orthogonal-to-Skin*) fixes much of this in two steps:
 
 - It divides each color by its own recent average, which removes most of the influence of skin tone and lamp color.
 - It combines red, green and blue so that brightness changes hitting all three equally, such as a moving shadow, cancel out. Blood changes the three by *different* amounts, so the pulse survives.
+
+**Two Hearts** runs the full measurement separately for each face. Each person keeps their own seat, so readings are never mixed up if someone looks away, and a seat is wiped when a person leaves.
 
 **Pulse Mirror** is a form of Eulerian video magnification. The face is divided into a 24 × 24 grid that moves with your head. Each cell is filtered around your measured heart rate, multiplied (often about 100×) and added back to the video on the GPU. It is your real signal made larger, not an animation. When there is no reliable pulse, the effect fades out.
 
@@ -95,8 +103,8 @@ The automated tests use *simulated* skin colors with a known pulse, across three
 **Known limits**
 
 - Movement, talking, dim or flickering light, heavy makeup and hair over the forehead all weaken the signal.
-- POS reduces the skin-tone gap but does not remove it. Darker skin returns less light, so good lighting matters more.
-- The signal check is not perfect. In simulations with no pulse at all, about 1% of 30-second readings still gave a false number, and 1 of 19 did in a harsher browser test with constant movement and strong camera color noise. The live number was falsely shown under 1% of the time in normal conditions and about 3% with heavy movement and color noise.
+- POS reduces the skin-tone gap but does not remove it. Darker skin returns less light, so good lighting matters more. In our simulations, readings on dark skin more often end in “no clear pulse”.
+- The signal check is not perfect. With the current version, none of 600 simulated recordings without a pulse gave a false 30-second reading, and none of 12 harsher browser tests did. An earlier version gave 1 in 19 in similar browser tests, so treat a surprising number with care and measure again. The live number was falsely shown under 1% of the time in normal conditions and about 3% with heavy movement and color noise.
 - Before/after differences of a few BPM can be noise.
 
 ## Privacy
@@ -107,9 +115,10 @@ The automated tests use *simulated* skin colors with a known pulse, across three
 - The page's Content Security Policy tells the browser to block connections to any other site.
 - MediaPipe is pinned to version 0.10.21. The newer release we checked (1.5.0) contains code that sends usage metrics to Google; 0.10.21 does not.
 - **Save signal data** on the Accuracy page downloads a file to your computer with average skin colors as numbers. It contains no images, and it goes nowhere unless you share it.
-- The only thing stored is your accuracy log, in this browser's local storage. Delete entries on the Accuracy page.
+- Your accuracy log is stored in this browser's local storage. Delete entries on the Accuracy page. The app's own files are also saved so it works offline. Names typed in Two Hearts are never stored.
+- The strongest proof: after the first visit, turn off your Wi-Fi. Everything still works.
 
-You can check this yourself: open the browser's developer tools, watch the Network tab, and use the app. After the page and the face model load, nothing else is requested.
+You can check this yourself: open the browser's developer tools, watch the Network tab, and use the app. After the page loads and saves itself for offline use, nothing else is requested.
 
 ## AI Use
 
