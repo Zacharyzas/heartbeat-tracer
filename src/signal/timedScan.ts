@@ -5,9 +5,9 @@ export const SCAN_S = 30;
 /** Faint pulses get this long before the app gives up. */
 export const SCAN_MAX_S = 45;
 /** Moments at which a scan may finish. Few on purpose: every extra look is another chance to be fooled. */
-const CHECKS = [15, 20, SCAN_S, 37, SCAN_MAX_S];
+const CHECKS = [10, 15, 20, SCAN_S, 37, SCAN_MAX_S];
 /** Lead a pulse needs over its best rival, by recording length. Short recordings must be much clearer. */
-const NEEDED: [number, number][] = [[15, 6.3], [20, 4.6], [30, 2.5], [37, 1.85], [45, 1.6]];
+const NEEDED: [number, number][] = [[10, 8], [15, 6.3], [20, 4.6], [30, 2.5], [37, 1.85], [45, 1.6]];
 /** Losing the face for longer than this starts the recording over. */
 const MAX_GAP_S = 3;
 /** Share of the color change that must look like blood rather than camera color noise. */
@@ -15,11 +15,14 @@ const BLOOD = 0.6;
 /** A locked live reading at the same rate is extra evidence, so less lead is needed. */
 const SAME_BPM = 5;
 const LIVE_DISCOUNT = 0.6;
+/** ...but not this early, when both have seen the same few seconds of video. */
+const DISCOUNT_FROM_S = 14.5;
 /** A live reading held this long during the recording is an answer by itself. */
 const LIVE_HELD_S = 10;
 
-/** One row per frame: time, then red, green, blue for each of the three skin regions. */
+/** One row per frame: time; red, green, blue for each of the three skin regions; brightness; head motion. */
 export type Row = readonly number[];
+const MOTION = 11;
 
 /** Lead required for a recording of this length, or Infinity if it is too short to judge. */
 export function needed(seconds: number): number {
@@ -53,11 +56,11 @@ export function measure(rows: readonly Row[], from: number, to: number, live: nu
       return used.map((r) => (last = r[at] > 0 ? r[at] : last));
     }),
   );
-  const s = scan(used.map((r) => r[0]), regions);
+  const s = scan(used.map((r) => r[0]), regions, used.map((r) => r[MOTION] ?? 0));
   if (!s) return null;
   // An overwhelming rhythm stands on its own; anything less must also have the color of blood.
   if (s.lead >= 2 * limit) return s.bpm;
-  const agrees = live !== null && Math.abs(live - s.bpm) <= SAME_BPM;
+  const agrees = live !== null && seconds >= DISCOUNT_FROM_S && Math.abs(live - s.bpm) <= SAME_BPM;
   return s.blood >= BLOOD && s.lead >= limit * (agrees ? LIVE_DISCOUNT : 1) ? s.bpm : null;
 }
 

@@ -12,6 +12,8 @@ const J_HI = Math.floor((HR_HI / RATE) * SIZE);
 /** Cost of the heart rate changing by 1 BPM between steps one second apart. */
 const DRIFT_COST = 0.12;
 const MAX_STEP = 4;
+/** Head travel within a second, in face widths, at which a moment counts for half. */
+const CALM = 0.07;
 
 export interface Scan {
   /** Average heart rate over the recording. */
@@ -33,12 +35,14 @@ export interface Scan {
  * so faint pulses that never win any single moment can still win overall.
  *
  * regions[k][c][i] = colour channel c of face region k at times[i].
+ * motion[i] = head travel at times[i], in face widths. Moments of movement count for less.
  */
-export function scan(times: number[], regions: number[][][], evenness = 1): Scan | null {
+export function scan(times: number[], regions: number[][][], motion?: number[], evenness = 1): Scan | null {
   const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
   const n = Math.floor(span * RATE);
   if (n < 0.8 * WINDOW) return null;
   const tEnd = times[times.length - 1];
+  const trust = motion && resample(times, motion.map(calm), tEnd, n, RATE);
   const greenRed = new Float64Array(n);
   const yellowBlue = new Float64Array(n);
   const pulses = regions.map((chan) => {
@@ -51,7 +55,7 @@ export function scan(times: number[], regions: number[][][], evenness = 1): Scan
       greenRed[i] += (ng[i] - nr[i]) / Math.SQRT2;
       yellowBlue[i] += (nr[i] + ng[i] - 2 * nb[i]) / Math.sqrt(6);
     }
-    const p = bandpass(pos(r, g, b, RATE, evenness), 0.45, 4.5, RATE);
+    const p = bandpass(pos(r, g, b, RATE, evenness, trust), 0.45, 4.5, RATE);
     let rms = 0;
     for (const v of p) rms += v * v;
     rms = Math.sqrt(rms / n) || 1;
@@ -88,6 +92,9 @@ export function scan(times: number[], regions: number[][][], evenness = 1): Scan
   const rival = follow(steps, (i) => Math.abs(LO + i - best.bpm) > 10);
   return { bpm: best.bpm, strength: best.score, lead: best.score - rival.score, blood: bloodShare(greenRed, yellowBlue, len, best.path) };
 }
+
+/** How far to trust a moment: 1 while sitting normally, falling quickly once the head really moves. */
+const calm = (motion: number): number => 1 / (1 + (motion / CALM) ** 4);
 
 /** Share of the color change at the heart rate that runs along the green-red axis. */
 function bloodShare(greenRed: Float64Array, yellowBlue: Float64Array, len: number, path: number[]): number {

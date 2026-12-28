@@ -6,9 +6,11 @@
  * colour. It is then projected onto two axes that ignore plain brightness changes, and the two are
  * mixed so that leftover motion cancels. Slices are overlap-added into one continuous pulse.
  *
+ * `trust` (0..1 per sample) turns down slices recorded while the head was moving.
+ *
  * Output is flipped so that up means more blood (skin gets darker as blood arrives).
  */
-export function pos(r: Float64Array, g: Float64Array, b: Float64Array, rate: number, evenness = 0): Float64Array {
+export function pos(r: Float64Array, g: Float64Array, b: Float64Array, rate: number, evenness = 0, trust?: Float64Array): Float64Array {
   const n = r.length;
   const win = Math.min(n, Math.round(1.6 * rate));
   const out = new Float64Array(n);
@@ -57,7 +59,12 @@ export function pos(r: Float64Array, g: Float64Array, b: Float64Array, rate: num
     }
     // evenness 1 gives every slice the same loudness, so one sudden movement cannot drown the others.
     // evenness 2 goes further and trusts calm slices more than shaky ones.
-    const scale = evenness ? (power / win + 1e-12) ** (-evenness / 2) : 1;
+    let scale = evenness ? (power / win + 1e-12) ** (-evenness / 2) : 1;
+    if (trust) {
+      let sum = 0;
+      for (let i = start; i < start + win; i++) sum += trust[i];
+      scale *= sum / win;
+    }
     for (let i = 0; i < win; i++) {
       out[start + i] -= s1[i] * scale;
       hits[start + i]++;

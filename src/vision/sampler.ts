@@ -19,7 +19,7 @@ export interface Affine {
 }
 
 export interface FaceSample {
-  /** Mean colour of forehead, right cheek, left cheek. */
+  /** Mean colour of forehead, right side, left side. */
   regions: (RGB | null)[];
   /** GRID*GRID*3 mean colours, valid where `coverage` > 0. */
   cells: Float32Array;

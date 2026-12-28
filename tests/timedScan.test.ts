@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { measure, needed, TimedScan, type Row } from '../src/signal/timedScan';
+import { pos } from '../src/signal/pos';
 import { person, SKINS, type Person } from './sim';
 
 const faint = { ...SKINS.medium, amp: 0.0025 };
 const bpmOf = (s: number) => 50 + ((s * 37) % 90);
 
 function run(p: Omit<Person, 'seed' | 'bpm'>, seed: number) {
-  const { times, colours, truth } = person({ ...p, seed: seed * 577 + 3, bpm: bpmOf(seed) });
+  const { times, colours, truth, motion } = person({ ...p, seed: seed * 577 + 3, bpm: bpmOf(seed) });
   const rows: Row[] = [];
   const scan = new TimedScan();
   for (let i = 0; i < times.length && scan.state.phase !== 'done' && scan.state.phase !== 'failed'; i++) {
-    rows.push([times[i], ...colours[i].flat()]);
+    rows.push([times[i], ...colours[i].flat(), 0, motion[i]]);
     scan.step(times[i], rows, null);
   }
   const real = truth.slice(0, rows.length).reduce((a, b) => a + b, 0) / rows.length;
@@ -25,6 +26,7 @@ describe('30-second reading', () => {
     expect(share(r)).toBeGreaterThan(0.9);
     expect(Math.max(...r.map((v) => v.error))).toBeLessThan(4);
     expect(r.filter((v) => v.elapsed < 21).length).toBeGreaterThan(8);
+    expect(r.filter((v) => v.elapsed < 11).length).toBeGreaterThan(3);
   }, 30000);
 
   it('finds faint pulses from people who are far away and moving', () => {
@@ -64,4 +66,14 @@ describe('30-second reading', () => {
     expect(needed(15)).toBeGreaterThan(needed(30));
     expect(needed(30)).toBeGreaterThan(needed(45));
   });
+});
+
+it('turns down moments when the head was moving', () => {
+  const n = 600;
+  const wave = Float64Array.from({ length: n }, (_, i) => 1 + 0.01 * Math.sin((2 * Math.PI * 1.2 * i) / 30));
+  const still = new Float64Array(n).fill(170);
+  const trust = Float64Array.from({ length: n }, (_, i) => (i < 300 ? 1 : 0.1));
+  const out = pos(still, wave.map((v) => v * 120), still, 30, 1, trust);
+  const size = (from: number) => Math.hypot(...out.subarray(from, from + 150));
+  expect(size(400)).toBeLessThan(0.2 * size(100));
 });

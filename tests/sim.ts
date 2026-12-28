@@ -72,7 +72,7 @@ export interface Person {
 }
 
 /** Colours of three face regions for someone sitting naturally: sway, glare, camera exposure drift, varying heart rate. */
-export function person(p: Person): { times: number[]; colours: [number, number, number][][]; truth: number[] } {
+export function person(p: Person): { times: number[]; colours: [number, number, number][][]; truth: number[]; motion: number[] } {
   const rand = rng(p.seed);
   const walk = (tau: number) => {
     let v = 0;
@@ -92,6 +92,8 @@ export function person(p: Person): { times: number[]; colours: [number, number, 
   const times: number[] = [];
   const colours: [number, number, number][][] = [];
   const truth: number[] = [];
+  const motion: number[] = [];
+  const recent: { t: number; m: number }[] = [];
   let phase = rand();
   let t = 0;
   let shift = 0;
@@ -104,6 +106,10 @@ export function person(p: Person): { times: number[]; colours: [number, number, 
     const k = p.shiftEvery ? Math.floor(t / p.shiftEvery) : 0;
     shift += ((k % 2 ? 1 : 0) - shift) * Math.min(1, dt / 0.15);
     const m = p.move * (0.012 * sway(dt) + 0.0035 * fidget(dt)) + 0.09 * shift;
+    // Like the app: how far the head travelled within the last second.
+    recent.push({ t, m });
+    while (recent[0].t < t - 1) recent.shift();
+    motion.push(Math.max(...recent.map((v) => v.m)) - Math.min(...recent.map((v) => v.m)));
     const e = 1 + 0.012 * exposure(dt);
     times.push(t);
     truth.push(hr);
@@ -118,7 +124,7 @@ export function person(p: Person): { times: number[]; colours: [number, number, 
       }),
     );
   }
-  return { times, colours, truth };
+  return { times, colours, truth, motion };
 }
 
 export interface Score {
