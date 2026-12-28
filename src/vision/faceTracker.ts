@@ -22,13 +22,16 @@ export class FaceTracker {
     }
   }
 
-  /** Landmarks in video pixels, or null when there is no face. */
-  detect(video: HTMLVideoElement, nowMs: number): Point[] | null {
+  /** How many people to look for. */
+  look(faces: 1 | 2): void {
+    void this.model.setOptions({ numFaces: faces });
+  }
+
+  /** Landmarks in video pixels for each face found. */
+  detect(video: HTMLVideoElement, nowMs: number): Point[][] {
     this.last = Math.max(this.last + 1, Math.round(nowMs));
-    const found = this.model.detectForVideo(video, this.last).faceLandmarks[0];
-    if (!found) return null;
     const w = video.videoWidth;
     const h = video.videoHeight;
-    return found.map((p) => ({ x: p.x * w, y: p.y * h }));
+    return this.model.detectForVideo(video, this.last).faceLandmarks.map((face) => face.map((p) => ({ x: p.x * w, y: p.y * h })));
   }
 }

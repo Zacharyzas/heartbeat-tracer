@@ -1,4 +1,4 @@
-import type { Engine } from '../engine';
+import type { PulseReader } from '../pulseReader';
 
 const SPAN = 8;
 /** The newest samples are still settling, so the trace runs slightly behind real time. */
@@ -11,11 +11,13 @@ export class Waveform {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly engine: Engine,
+    private readonly source: PulseReader,
+    /** Red, green, blue. */
+    private readonly colour = '255,90,60',
   ) {}
 
   draw(now: number): void {
-    const { canvas, engine } = this;
+    const { canvas, source, colour } = this;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -28,11 +30,11 @@ export class Waveform {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    const good = engine.reading.status === 'good';
+    const good = source.reading.status === 'good';
     this.presence += ((good ? 1 : 0) - this.presence) * 0.08;
     const mid = h * 0.54;
     const head = w - 14;
-    const wave = engine.wave;
+    const wave = source.wave;
 
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -55,9 +57,9 @@ export class Waveform {
     const x = (i: number) => head - ((right - (tEnd - (n - 1 - i) / 30)) / SPAN) * w;
     const y = (i: number) => mid - samples[i] * amp;
     const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, 'rgba(255,90,60,0)');
-    grad.addColorStop(0.3, 'rgba(255,90,60,.75)');
-    grad.addColorStop(1, 'rgba(255,128,100,1)');
+    grad.addColorStop(0, `rgba(${colour},0)`);
+    grad.addColorStop(0.3, `rgba(${colour},.75)`);
+    grad.addColorStop(1, `rgba(${colour},1)`);
     ctx.strokeStyle = grad;
     ctx.globalAlpha = this.presence;
     ctx.lineWidth = 2.5;
@@ -79,7 +81,7 @@ export class Waveform {
       started = true;
     }
     ctx.stroke();
-    ctx.fillStyle = '#ff5a3c';
+    ctx.fillStyle = `rgb(${colour})`;
     ctx.beginPath();
     ctx.arc(head, tip, 4, 0, Math.PI * 2);
     ctx.fill();

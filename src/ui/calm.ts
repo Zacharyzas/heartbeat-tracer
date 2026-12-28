@@ -113,7 +113,7 @@ export class CalmView implements View {
 
   /** Heart rate over the minute. Gaps stay gaps. */
   private drawChart(): void {
-    const pts = this.engine.readingsSince(this.started).map((g) => ({ x: g.t - this.started, y: g.bpm })).filter((p) => p.x <= SESSION_S);
+    const pts = this.engine.pulse.readingsSince(this.started).map((g) => ({ x: g.t - this.started, y: g.bpm })).filter((p) => p.x <= SESSION_S);
     const fig = $(this.el, '.calm-chart');
     fig.hidden = pts.length < 20;
     if (fig.hidden) return;
@@ -142,16 +142,16 @@ export class CalmView implements View {
     let progress = 0;
 
     if (this.step === 'before') {
-      const got = this.engine.readingsSince(this.since);
+      const got = this.engine.pulse.readingsSince(this.since);
       const { reading } = this.engine;
       setText(this.sub, ['no-face', 'off-frame', 'too-dark', 'too-far'].includes(reading.status) ? `${reading.title}. ${reading.hint}` : 'Reading your starting heart rate. This takes up to 30 seconds.');
       this.alt.hidden = elapsed < 20;
       if (got.length >= BASELINE_READINGS) {
-        this.before = this.engine.averageBpm(this.since, t);
+        this.before = this.engine.pulse.averageBpm(this.since, t);
         this.enter('breathe');
       } else if (elapsed >= BASELINE_CHECKS[this.check]) {
         this.check++;
-        this.before = this.engine.measure(this.since, t);
+        this.before = this.engine.pulse.measure(this.since, t);
         if (this.before !== null) this.enter('breathe');
       }
     } else if (this.step === 'breathe') {
@@ -163,7 +163,7 @@ export class CalmView implements View {
       if (elapsed >= SESSION_S) this.finish(t);
     } else if (this.step === 'after') {
       progress = 1;
-      const v = this.engine.averageBpm(this.since, t, 8);
+      const v = this.engine.pulse.averageBpm(this.since, t, 8);
       if (v !== null || elapsed > 20) {
         this.after = v;
         this.enter('result');
@@ -173,7 +173,7 @@ export class CalmView implements View {
   }
 
   private finish(t: number): void {
-    this.after = this.engine.averageBpm(t - AFTER_WINDOW_S, t, 12) ?? this.engine.measure(t - 30, t);
+    this.after = this.engine.pulse.averageBpm(t - AFTER_WINDOW_S, t, 12) ?? this.engine.pulse.measure(t - 30, t);
     // Only ask for extra stillness if there is something to compare it with.
     this.enter(this.after === null && this.before !== null ? 'after' : 'result');
   }

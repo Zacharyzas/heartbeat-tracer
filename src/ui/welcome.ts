@@ -27,7 +27,8 @@ export class WelcomeView implements View {
     `<div class="welcome-copy">
        <h1>See your heartbeat in your face</h1>
        <p class="lede">Your skin changes color very slightly every time your heart beats. You can’t see it, but your webcam can.</p>
-       <button class="button primary start" type="button">Start camera</button>
+       <div class="start-row"><button class="button primary start" type="button">Start camera</button>
+         <button class="button try" type="button">Try a sample face</button></div>
        <p class="start-note" role="status">Your video is processed on this device and never uploaded.</p>
      </div>
      <canvas class="hero" aria-hidden="true"></canvas>
@@ -37,6 +38,7 @@ export class WelcomeView implements View {
   );
   private readonly hero = new HeroFace($(this.el, '.hero'));
   private readonly button = $<HTMLButtonElement>(this.el, '.start');
+  private readonly sample = $<HTMLButtonElement>(this.el, '.try');
   private readonly note = $(this.el, '.start-note');
 
   constructor(
@@ -44,21 +46,24 @@ export class WelcomeView implements View {
     private readonly onReady: () => void,
   ) {
     this.button.addEventListener('click', () => void this.start());
+    this.sample.addEventListener('click', () => void this.start('sample'));
   }
 
-  private async start(): Promise<void> {
-    this.button.disabled = true;
-    this.button.textContent = 'Starting…';
-    this.say('Allow the camera when your browser asks.');
+  async start(source: 'camera' | 'sample' = 'camera'): Promise<void> {
+    const pressed = source === 'camera' ? this.button : this.sample;
+    const label = pressed.textContent;
+    this.button.disabled = this.sample.disabled = true;
+    pressed.textContent = 'Starting…';
+    this.say(source === 'camera' ? 'Allow the camera when your browser asks.' : 'Drawing a simulated face.');
     try {
-      await this.engine.start();
+      await this.engine.start(source);
       this.onReady();
       this.say('Your video is processed on this device and never uploaded.');
     } catch (err) {
       this.say((err as Error).message, true);
     } finally {
-      this.button.disabled = false;
-      this.button.textContent = 'Start camera';
+      this.button.disabled = this.sample.disabled = false;
+      pressed.textContent = label;
     }
   }
 

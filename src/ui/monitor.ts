@@ -74,14 +74,14 @@ export class MonitorView implements View {
   ) {
     this.meter = new QualityMeter(engine);
     $(this.el, '.quality-slot').append(this.meter.el);
-    this.wave = new Waveform($(this.el, '.trace canvas'), engine);
+    this.wave = new Waveform($(this.el, '.trace canvas'), engine.pulse);
     this.el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) =>
       b.addEventListener('click', () => this.setMode(b.dataset.mode as StageMode)),
     );
     $<HTMLInputElement>(this.el, '.strength').addEventListener('input', (e) => {
       engine.strength = Number((e.target as HTMLInputElement).value);
     });
-    this.again.addEventListener('click', () => engine.scan.restart());
+    this.again.addEventListener('click', () => engine.pulse.scan.restart());
     this.compare.addEventListener('change', () => this.setMode(this.mode));
     this.setMode('live');
   }
@@ -117,7 +117,7 @@ export class MonitorView implements View {
     this.showScan();
     setText(this.breaths, reading.breaths === null ? '' : String(Math.round(reading.breaths)));
     setText(this.breathsNote, reading.breaths === null ? reading.breathNote : 'breaths per minute');
-    this.bpm.style.setProperty('--beat', this.engine.beatLevel(now).toFixed(3));
+    this.bpm.style.setProperty('--beat', this.engine.pulse.beatLevel(now).toFixed(3));
     const blocked = ['no-face', 'off-frame', 'too-dark', 'too-far'].includes(reading.status);
     this.note.hidden = !blocked;
     if (blocked) setText(this.note, reading.title);
@@ -132,7 +132,7 @@ export class MonitorView implements View {
 
   /** The big readout: a countdown while recording, then one number that stays. */
   private showScan(): void {
-    const { phase, elapsed, bpm } = this.engine.scan.state;
+    const { phase, elapsed, bpm } = this.engine.pulse.scan.state;
     const { reading } = this.engine;
     const extra = elapsed > SCAN_S;
     const total = extra ? SCAN_MAX_S : SCAN_S;

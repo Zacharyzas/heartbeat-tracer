@@ -90,7 +90,7 @@ export class AccuracyView implements View {
   ) {
     this.meter = new QualityMeter(engine);
     $(this.el, '.acc-meter').append(this.meter.el);
-    this.again.addEventListener('click', () => engine.scan.restart());
+    this.again.addEventListener('click', () => engine.pulse.scan.restart());
     this.countGo.addEventListener('click', () => (this.countFrom === null ? this.startCount() : this.resetCount()));
     this.countForm.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -109,7 +109,7 @@ export class AccuracyView implements View {
       this.download(toMarkdown(this.trials), 'text/markdown', 'heartbeat-tracer-accuracy.md'),
     );
     $(this.el, '.signal').addEventListener('click', () =>
-      this.download(engine.exportSignal(), 'application/json', 'heartbeat-signal.json'),
+      this.download(engine.pulse.exportSignal(), 'application/json', engine.sample ? 'heartbeat-signal-sample.json' : 'heartbeat-signal.json'),
     );
     this.resetCount();
     this.render();
@@ -139,7 +139,7 @@ export class AccuracyView implements View {
 
   private endCount(from: number): void {
     this.countFrom = null;
-    this.counted = this.engine.averageBpm(from, from + COUNT_S, 10) ?? this.engine.measure(from, from + COUNT_S);
+    this.counted = this.engine.pulse.averageBpm(from, from + COUNT_S, 10) ?? this.engine.pulse.measure(from, from + COUNT_S);
     this.countGo.hidden = true;
     this.countGo.textContent = 'Start 30-second count';
     this.countForm.hidden = false;
@@ -154,13 +154,13 @@ export class AccuracyView implements View {
   /** What would be logged right now. */
   private appReading(t: number): { bpm: number; from: string } | null {
     if (this.counted !== null) return { bpm: this.counted, from: 'averaged over your count' };
-    const last = this.engine.lastGood;
-    const scan = this.engine.scan.state;
+    const last = this.engine.pulse.lastGood;
+    const scan = this.engine.pulse.scan.state;
     if (scan.bpm !== null && t - scan.at < SCAN_FRESH_S) {
       return { bpm: scan.bpm, from: `${Math.round(scan.elapsed)}-second reading` };
     }
     if (!last || t - last.t > FRESH_S) return null;
-    const bpm = this.engine.averageBpm(last.t - 8, last.t, 1) ?? last.bpm;
+    const bpm = this.engine.pulse.averageBpm(last.t - 8, last.t, 1) ?? last.bpm;
     const age = Math.round(t - last.t);
     return { bpm, from: age < 3 ? 'live' : `from ${age} s ago` };
   }
@@ -171,6 +171,10 @@ export class AccuracyView implements View {
   }
 
   private log(): void {
+    if (this.engine.sample) {
+      this.say('Sample mode can’t be logged, because this table is for real people. Press “Use my camera” first.', true);
+      return;
+    }
     const reference = Number(this.ref.value);
     const app = this.appReading(now());
     if (!this.ref.value || !(reference >= 30 && reference <= 220)) {
@@ -258,7 +262,7 @@ export class AccuracyView implements View {
 
   update(t: number): void {
     this.meter.update();
-    const scan = this.engine.scan.state;
+    const scan = this.engine.pulse.scan.state;
     if (this.countFrom !== null) {
       const left = COUNT_S - (t - this.countFrom);
       if (left <= 0) this.endCount(this.countFrom);

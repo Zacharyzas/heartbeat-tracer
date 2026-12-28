@@ -1,4 +1,5 @@
 import type { Engine } from '../engine';
+import type { PulseReader } from '../pulseReader';
 import { CROP, GRID } from '../vision/sampler';
 import { OVAL, pick, skinPolygons, type Point } from '../vision/regions';
 
@@ -58,7 +59,10 @@ void main() {
   gl_FragColor = vec4(rgb, 1.0);
 }`;
 
-export type StageMode = 'live' | 'mirror' | 'map';
+export type StageMode = 'live' | 'mirror' | 'map' | 'duo';
+
+/** Red, green, blue of each person in Two Hearts. The first also colors every single-person view. */
+export const PERSON_COLOURS = ['255,122,94', '134,201,207'] as const;
 
 function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLShader {
   const s = gl.createShader(type)!;
@@ -143,19 +147,19 @@ export class Stage {
       this.loadEffect(w, h);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    this.drawLines(engine.beatLevel(now));
+    this.drawLines(now);
   }
 
   private loadEffect(w: number, h: number): void {
     const { gl, engine, uniforms } = this;
-    const { frame } = engine;
+    const { frame } = engine.pulse;
     const on = frame !== null && (this.mode === 'mirror' || (this.mode === 'map' && engine.reading.bpm !== null));
     gl.uniform1f(uniforms.effect, !on ? 0 : this.mode === 'mirror' ? 1 : 2);
     if (!on) return;
     gl.activeTexture(gl.TEXTURE1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GRID, GRID, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.mode === 'mirror' ? engine.magnifier.bytes : engine.flow.bytes);
     gl.activeTexture(gl.TEXTURE2);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, engine.sampler.maskCanvas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, engine.pulse.sampler.maskCanvas);
     const { a, b, c, d, e, f } = frame.sample.toCrop;
     gl.uniformMatrix3fv(uniforms.toCrop, false, [
       (a * w) / CROP, (b * w) / CROP, 0,
@@ -166,11 +170,14 @@ export class Stage {
   }
 
   /** Shows which patches of skin are being read. They light up on each beat. */
-  private drawLines(beat: number): void {
+  private drawLines(now: number): void {
     const ctx = this.lines.getContext('2d')!;
     ctx.clearRect(0, 0, this.lines.width, this.lines.height);
-    const face = this.engine.frame;
-    if (!face) return;
+    if (this.mode === 'duo') {
+      this.engine.duo.people.forEach((p, i) => this.drawPerson(ctx, p, PERSON_COLOURS[i], now));
+      return;
+    }
+    if (!this.engine.pulse.frame) return;
     if (this.mode !== 'live') {
       if (this.split > 0) {
         ctx.fillStyle = 'rgba(247,236,228,.9)';
@@ -178,6 +185,13 @@ export class Stage {
       }
       return;
     }
+    this.drawPerson(ctx, this.engine.pulse, PERSON_COLOURS[0], now);
+  }
+
+  private drawPerson(ctx: CanvasRenderingContext2D, person: PulseReader, colour: string, now: number): void {
+    const face = person.frame;
+    if (!face) return;
+    const beat = person.beatLevel(now);
     const path = (pts: Point[]) => {
       ctx.beginPath();
       // Curve through edge midpoints for a soft outline.
@@ -193,15 +207,15 @@ export class Stage {
       });
       ctx.closePath();
     };
-    const good = this.engine.reading.status === 'good';
+    const good = person.reading.status === 'good';
     ctx.lineWidth = 1.25;
     ctx.strokeStyle = 'rgba(247,236,228,.28)';
     path(pick(face.landmarks, OVAL));
     ctx.stroke();
     for (const poly of skinPolygons(face.landmarks)) {
       path(poly);
-      ctx.fillStyle = `rgba(255,90,60,${good ? 0.08 + 0.3 * beat : 0.04})`;
-      ctx.strokeStyle = good ? 'rgba(255,122,94,.9)' : 'rgba(247,236,228,.5)';
+      ctx.fillStyle = `rgba(${colour},${good ? 0.08 + 0.3 * beat : 0.04})`;
+      ctx.strokeStyle = good ? `rgba(${colour},.9)` : 'rgba(247,236,228,.5)';
       ctx.fill();
       ctx.stroke();
     }

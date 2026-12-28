@@ -1,12 +1,11 @@
 export class CameraError extends Error {}
 
-export async function openCamera(video: HTMLVideoElement): Promise<MediaStream> {
+async function askForCamera(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new CameraError('Browsers only allow camera access on https:// or localhost. Open the app from one of those addresses.');
   }
-  let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    return await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
         facingMode: 'user',
@@ -28,6 +27,11 @@ export async function openCamera(video: HTMLVideoElement): Promise<MediaStream> 
     }
     throw new CameraError('The camera could not start. Reload the page and try again.');
   }
+}
+
+/** Shows the webcam, or a ready-made stream, in `video`. */
+export async function openCamera(video: HTMLVideoElement, ready?: MediaStream): Promise<MediaStream> {
+  const stream = ready ?? (await askForCamera());
   video.srcObject = stream;
   video.muted = true;
   video.playsInline = true;

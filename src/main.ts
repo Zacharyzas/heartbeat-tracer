@@ -6,7 +6,9 @@ import { Stage } from './render/stage';
 import { $, el, type View } from './ui/dom';
 import { AccuracyView } from './ui/accuracy';
 import { CalmView } from './ui/calm';
+import { DuoView } from './ui/duo';
 import { MonitorView } from './ui/monitor';
+import { SampleBar } from './ui/sampleBar';
 import { WelcomeView } from './ui/welcome';
 
 const app = $(document, '#app');
@@ -25,11 +27,19 @@ function boot(): void {
   );
   const main = el('main');
   const footer = el('footer', 'foot', '<p>Not a medical device.</p><p>Runs entirely on this device. No video or data is sent anywhere.</p>');
-  app.append(header, main, footer);
-
   const welcome = new WelcomeView(engine, () => route());
+  const sampleBar = new SampleBar(engine, () => {
+    engine.stop();
+    route();
+    void welcome.start();
+  });
+  const body = el('div', 'body');
+  body.append(sampleBar.el, main);
+  app.append(header, body, footer);
+
   const pages: Record<string, { label: string; view: View }> = {
     monitor: { label: 'Monitor', view: new MonitorView(engine, stage) },
+    duo: { label: 'Two Hearts', view: new DuoView(engine, stage) },
     calm: { label: 'Calm Before the Test', view: new CalmView(engine, stage) },
     accuracy: { label: 'Accuracy', view: new AccuracyView(engine, stage) },
   };
@@ -82,6 +92,7 @@ function boot(): void {
     const t = now();
     stage.draw(t);
     current?.update(t);
+    sampleBar.update(current === pages.duo.view);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
