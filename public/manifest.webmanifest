@@ -1,7 +1,7 @@
 {
   "name": "Heartbeat Tracer",
   "short_name": "Heartbeat",
-  "description": "See your heartbeat in your face, using only your laptop's webcam.",
+  "description": "Nervous before a test or a presentation? Your webcam reads your heartbeat from your face and helps you slow it down. Free, private, nothing leaves your device.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

@@ -9,15 +9,25 @@ export interface TalkPoint {
 export const POINT_WINDOW_S = 15;
 export const POINT_EVERY_S = 4;
 /** Two neighbouring points this far apart cannot both be right. */
-const JUMP_BPM = 14;
+const JUMP_BPM = 12;
 /** A smaller rise than this is within the margin of a webcam reading. */
 export const REAL_RISE = 6;
 
-/** Keeps only points that a nearby point backs up. Speech and nodding can fake a rhythm once, rarely twice in a row. */
+/** This many readings in a row must agree before any of them is shown. */
+const RUN = 3;
+/** A talk needs at least this many trustworthy points before the app says anything about it. */
+const ENOUGH = 4;
+
+/** Keeps only points that belong to a run of agreeing points. Speech and nodding can fake a rhythm once, rarely three times in a row. */
 export function backedUp(points: readonly TalkPoint[]): TalkPoint[] {
-  return points.filter((p, i) =>
-    [points[i - 1], points[i + 1]].some((q) => q && Math.abs(q.t - p.t) <= 2.2 * POINT_EVERY_S && Math.abs(q.bpm - p.bpm) <= JUMP_BPM),
-  );
+  const runs: TalkPoint[][] = [];
+  for (const p of points) {
+    const run = runs[runs.length - 1];
+    const q = run?.[run.length - 1];
+    if (q && p.t - q.t <= 1.2 * POINT_EVERY_S && Math.abs(p.bpm - q.bpm) <= JUMP_BPM) run.push(p);
+    else runs.push([p]);
+  }
+  return runs.filter((r) => r.length >= RUN).flat();
 }
 
 export interface TalkSummary {
@@ -34,7 +44,7 @@ export interface TalkSummary {
 }
 
 export function summarize(points: readonly TalkPoint[], before: number | null, length: number): TalkSummary | null {
-  if (points.length < 3) return null;
+  if (points.length < ENOUGH) return null;
   const peak = points.reduce((a, b) => (b.bpm > a.bpm ? b : a));
   const base = before ?? Math.min(...points.map((p) => p.bpm));
   const half = base + (peak.bpm - base) / 2;

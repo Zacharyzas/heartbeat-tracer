@@ -1,6 +1,6 @@
 import { HeartRateEstimator, type Wave } from './signal/heartRate';
 import { COPY, Debounce, findBlocker, findProblem, LURCH, qualityScore, type Conditions, type Status } from './signal/quality';
-import { measure, TimedScan } from './signal/timedScan';
+import { looksLikeBlood, measure, TimedScan } from './signal/timedScan';
 import { PoseWatch, type Room } from './vision/pose';
 import type { Point } from './vision/regions';
 import { FaceSampler, type FaceSample } from './vision/sampler';
@@ -165,6 +165,15 @@ export class PulseReader {
   /** Heart rate over a past stretch of time. Finds fainter pulses than the live reading can. */
   measure(from: number, to: number): number | null {
     return measure(this.log, from, to, this.averageBpm(from, to));
+  }
+
+  /** Heart rate at one moment of a restless stretch, such as a talk. Stricter than either reading alone. */
+  around(t: number, reach: number): number | null {
+    // Color needs a longer look than rhythm, hence the wider stretch. The live number describes the last
+    // 10 seconds, so the one shown 5 seconds later belongs to this moment.
+    const live = this.averageBpm(t + 3, t + 7, 4);
+    if (live !== null) return looksLikeBlood(this.log, t - 3 * reach, t + reach) ? live : null;
+    return this.measure(t - reach, t + reach);
   }
 
   /** Good readings taken since a moment in time. */

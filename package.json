@@ -2,7 +2,7 @@
   "name": "heartbeat-tracer",
   "version": "1.0.0",
   "private": true,
-  "description": "Measures your heartbeat from your face with a laptop webcam. Runs entirely in the browser.",
+  "description": "Helps students calm test and presentation nerves by reading their heartbeat from a laptop webcam. Runs entirely in the browser.",
   "type": "module",
   "scripts": {
     "sync-wasm": "node scripts/sync-wasm.mjs",

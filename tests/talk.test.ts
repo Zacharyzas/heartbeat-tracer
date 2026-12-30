@@ -3,9 +3,8 @@ import { backedUp, clock, findings, progress, summarize, type TalkPoint } from '
 
 const track = (...bpm: number[]): TalkPoint[] => bpm.map((v, i) => ({ t: 8 + i * 4, bpm: v }));
 
-it('drops lone readings that nothing backs up', () => {
-  const kept = backedUp([...track(80, 84, 150, 88, 90), { t: 80, bpm: 85 }]);
-  expect(kept.map((p) => p.bpm)).toEqual([80, 84, 88, 90].filter((v) => v !== 150));
+it('keeps only runs of readings that agree', () => {
+  expect(backedUp([...track(80, 84, 88, 150, 90, 91), { t: 80, bpm: 85 }]).map((p) => p.bpm)).toEqual([80, 84, 88]);
 });
 
 it('finds the peak and when the heart settled', () => {
@@ -30,8 +29,8 @@ it('says so when the talk could not be read', () => {
 });
 
 it('compares tries honestly', () => {
-  const a = summarize(track(100, 102, 104), 80, 30)!;
-  const b = summarize(track(92, 94, 96), 80, 30)!;
+  const a = summarize(track(100, 102, 104, 102), 80, 30)!;
+  const b = summarize(track(92, 94, 96, 94), 80, 30)!;
   expect(progress(a, b)).toContain('8 BPM lower');
   expect(progress(b, a)).toContain('8 BPM higher');
   expect(progress(a, a)).toContain('about the same');

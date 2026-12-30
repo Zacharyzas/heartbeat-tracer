@@ -1,7 +1,7 @@
 import { now, type Engine } from '../engine';
 import { Audience } from '../render/audience';
 import type { Stage } from '../render/stage';
-import { backedUp, clock, findings, POINT_EVERY_S, POINT_WINDOW_S, progress, summarize, type TalkPoint, type TalkSummary } from '../signal/talk';
+import { backedUp, clock, findings, POINT_EVERY_S, POINT_WINDOW_S, progress, REAL_RISE, summarize, type TalkPoint, type TalkSummary } from '../signal/talk';
 import { TalkRecorder } from '../vision/recorder';
 import { Baseline } from './baseline';
 import { $, el, setText, type View } from './dom';
@@ -9,7 +9,8 @@ import { QualityMeter } from './meter';
 
 type Step = 'intro' | 'settle' | 'ready' | 'talk' | 'wait' | 'replay';
 const READY_S = 3;
-const MIN_TALK_S = 10;
+/** Shorter talks cannot hold enough readings to say anything. */
+const MIN_TALK_S = 25;
 const IDEAS = [
   'Explain your favorite game to someone who has never played it.',
   'Convince the class that school should start an hour later.',
@@ -162,7 +163,6 @@ export class PracticeView implements View {
     if (step === 'intro') {
       this.clearReplay();
       this.recorder.discard(true);
-      this.quietSample();
       this.note.textContent = '';
     }
     if (step === 'settle') {
@@ -195,6 +195,7 @@ export class PracticeView implements View {
     this.length = Math.min(this.limit, now() - this.since);
     this.enter('wait');
     this.quietSample();
+    this.engine.sample?.play(() => 80); // rested again before the next try
     const url = await this.recorder.stop();
     if (visit !== this.visit) return;
     this.points = backedUp(this.raw);
@@ -210,7 +211,7 @@ export class PracticeView implements View {
     if (s && s.covered < 0.6) lines.push(`Your heartbeat was readable for ${Math.round(s.covered * 100)}% of the talk. Gaps in the line are moments it was not.`);
     $(this.el, '.replay-lines').replaceChildren(...lines.map((l) => el('p', '', l)));
     $(this.el, '.replay-video').hidden = $(this.el, '.replay-private').hidden = !url;
-    this.jump.hidden = !url || !s;
+    this.jump.hidden = !url || !s || s.peak.bpm - s.base < REAL_RISE;
     $(this.el, '.replay-chart').hidden = !this.points.length;
     this.drawChart(s);
     if (!url) return;
@@ -282,10 +283,7 @@ export class PracticeView implements View {
     if (elapsed < this.nextPoint + POINT_WINDOW_S / 2) return;
     const at = this.nextPoint;
     this.nextPoint += POINT_EVERY_S;
-    const { pulse } = this.engine;
-    const mid = this.since + at;
-    // The live number describes the last 10 seconds, so the one shown 5 seconds later belongs to this moment.
-    const bpm = pulse.averageBpm(mid + 3, mid + 7, 4) ?? pulse.measure(mid - POINT_WINDOW_S / 2, mid + POINT_WINDOW_S / 2);
+    const bpm = this.engine.pulse.around(this.since + at, POINT_WINDOW_S / 2);
     if (bpm !== null) this.raw.push({ t: at, bpm });
   }
 

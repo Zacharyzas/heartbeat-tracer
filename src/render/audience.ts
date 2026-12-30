@@ -8,10 +8,15 @@ const SEATS: [number, number, number, number][] = [
   [0.02, 0.62, 0.44, 0.7], [0.26, 0.6, 0.44, 0.3], [0.5, 0.63, 0.46, 0.25], [0.75, 0.6, 0.44, 0.5], [0.99, 0.62, 0.44, 0.8],
 ];
 
+/** Phones are tall and narrow: three people fill the room. */
+const NARROW: typeof SEATS = [[0.24, 0.3, 0.34, 0.8], [0.76, 0.3, 0.34, 0.6], [0.4, 0.66, 0.46, 0.3]];
+
 /** A room full of faces made of trace lines, all looking at the speaker. */
 export class Audience {
   private readonly map: Float32Array[] = [];
   private readonly still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  private ink = '214,196,186';
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     for (let r = 0; r < ROWS; r++) {
@@ -33,8 +38,12 @@ export class Audience {
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    this.ink = document.body.classList.contains('lit') ? '70,50,48' : '214,196,186';
     ctx.fillStyle = getComputedStyle(canvas).backgroundColor;
-    SEATS.forEach(([x, y, size, restless], i) => this.face(ctx, x * w, y * h, (size * h) / 2, restless, this.still ? i : now + i * 7.3, i > 3 ? 0.85 : 0.42));
+    const narrow = w < h * 1.2;
+    (narrow ? NARROW : SEATS).forEach(([x, y, size, restless], i, all) =>
+      this.face(ctx, x * w, y * h, (size * h) / 2, restless, this.still ? i : now + i * 7.3, y > 0.5 || all.length < 4 ? 0.85 : 0.42),
+    );
   }
 
   private face(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, restless: number, t: number, bright: number): void {
@@ -62,7 +71,7 @@ export class Audience {
         open = true;
       }
       ctx.fill();
-      ctx.strokeStyle = `rgba(214,196,186,${bright * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, v))) ** 0.6})`;
+      ctx.strokeStyle = `rgba(${this.ink},${bright * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, v))) ** 0.6})`;
       ctx.stroke();
     }
     // Open eyes on you, with a blink every few seconds.
@@ -73,13 +82,13 @@ export class Audience {
       ctx.beginPath();
       ctx.ellipse(ex, ey, 0.105 * s, Math.max(0.008, 0.05 * blink) * s, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = `rgba(214,196,186,${bright})`;
+      ctx.strokeStyle = `rgba(${this.ink},${bright})`;
       ctx.stroke();
       if (blink < 0.5) continue;
       ctx.beginPath();
       ctx.arc(ex + 0.06 * turn * s, ey, 0.034 * s, 0, Math.PI * 2);
       ctx.save();
-      ctx.fillStyle = `rgba(255,154,130,${bright})`;
+      ctx.fillStyle = `rgba(${this.ink},${bright})`;
       ctx.fill();
       ctx.restore();
     }

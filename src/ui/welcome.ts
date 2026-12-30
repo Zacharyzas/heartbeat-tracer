@@ -23,7 +23,7 @@ export class WelcomeView implements View {
          (d) => `<button type="button" class="door" data-page="${d.page}"><svg viewBox="0 0 48 48" aria-hidden="true">${d.icon}</svg><span><strong>${d.title}</strong><span>${d.text}</span></span></button>`,
        ).join('')}</div>
        <p class="start-note" role="status">Your video is processed on this device and never uploaded.</p>
-       <p class="welcome-more"><button type="button" class="button try">No webcam? Try a sample face</button> <a href="#how">How does it work?</a></p>
+       <p class="welcome-more"><button type="button" class="button try">No webcam? Try a sample face</button> <button type="button" class="link friend" data-page="duo">Here with a friend?</button> <a href="#how">How does it work?</a></p>
      </div>
      <canvas class="hero" aria-hidden="true"></canvas>
      <div class="why">
@@ -32,7 +32,7 @@ export class WelcomeView implements View {
      </div>`,
   );
   private readonly hero = new HeroFace($(this.el, '.hero'));
-  private readonly doors = [...this.el.querySelectorAll<HTMLButtonElement>('.door')];
+  private readonly doors = [...this.el.querySelectorAll<HTMLButtonElement>('[data-page]')];
   private readonly sample = $<HTMLButtonElement>(this.el, '.try');
   private readonly note = $(this.el, '.start-note');
 

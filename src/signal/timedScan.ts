@@ -1,4 +1,4 @@
-import { scan } from './scan';
+import { scan, type Scan } from './scan';
 
 /** Normal length of a reading. */
 export const SCAN_S = 30;
@@ -35,8 +35,14 @@ export function needed(seconds: number): number {
   return NEEDED[NEEDED.length - 1][1];
 }
 
-/** Heart rate over a finished stretch of recording, or null if the pulse is not clear enough. */
-export function measure(rows: readonly Row[], from: number, to: number, live: number | null = null): number | null {
+interface Look {
+  found: Scan;
+  /** Lead a pulse needs in a recording of this length. */
+  limit: number;
+  seconds: number;
+}
+
+function look(rows: readonly Row[], from: number, to: number): Look | null {
   let used = rows.filter((r) => r[0] >= from && r[0] <= to);
   for (let i = used.length - 1; i > 0; i--) {
     if (used[i][0] - used[i - 1][0] > MAX_GAP_S) {
@@ -57,7 +63,20 @@ export function measure(rows: readonly Row[], from: number, to: number, live: nu
     }),
   );
   const s = scan(used.map((r) => r[0]), regions, used.map((r) => r[MOTION] ?? 0));
-  if (!s) return null;
+  return s && { found: s, limit, seconds };
+}
+
+/** Whether the color changes in this stretch are the kind blood makes. A second opinion on a live reading. */
+export function looksLikeBlood(rows: readonly Row[], from: number, to: number): boolean {
+  const l = look(rows, from, to);
+  return l !== null && (l.found.blood >= BLOOD || l.found.lead >= 2 * l.limit);
+}
+
+/** Heart rate over a finished stretch of recording, or null if the pulse is not clear enough. */
+export function measure(rows: readonly Row[], from: number, to: number, live: number | null = null): number | null {
+  const l = look(rows, from, to);
+  if (!l) return null;
+  const { found: s, limit, seconds } = l;
   // An overwhelming rhythm stands on its own; anything less must also have the color of blood.
   if (s.lead >= 2 * limit) return s.bpm;
   const agrees = live !== null && seconds >= DISCOUNT_FROM_S && Math.abs(live - s.bpm) <= SAME_BPM;

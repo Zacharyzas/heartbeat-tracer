@@ -93,6 +93,8 @@ main { padding: 0 clamp(1rem, 3vw, 2.5rem); display: grid; grid-template-columns
 .tips { list-style: none; padding: 0; color: var(--muted); display: grid; gap: .2rem; }
 .tips strong { color: var(--bone); font-weight: 600; }
 
+.link { font: inherit; color: var(--artery-soft); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
 /* Camera picture */
 .stage { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--raised); aspect-ratio: 4 / 3; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
@@ -213,8 +215,8 @@ body.lit .heart { --beat: 0 !important; }
 /* Breathing together, over the shared picture */
 .duo-stage { position: relative; }
 .together { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; border-radius: var(--radius); pointer-events: none; }
-.together i { grid-area: 1 / 1; width: 46%; aspect-ratio: 1; border-radius: 50%; border: 4px solid var(--vein); transform: scale(var(--lung, .5)); }
-.together p { grid-area: 1 / 1; align-self: end; margin-bottom: 1rem; font: 650 1.35rem/1 var(--display); background: var(--ground); padding: .75rem 1.25rem; border-radius: 99px; min-width: 12.5rem; }
+.together i { grid-area: 1 / 1; width: 42%; aspect-ratio: 1; border-radius: 50%; border: 4px solid var(--vein); transform: scale(var(--lung, .5)); }
+.together p { z-index: 1; grid-area: 1 / 1; align-self: end; margin-bottom: 1rem; font: 650 1.35rem/1 var(--display); background: var(--ground); padding: .75rem 1.25rem; border-radius: 99px; min-width: 12.5rem; }
 .duo-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 /* How it works */
@@ -306,7 +308,7 @@ a { color: var(--artery-soft); text-underline-offset: 3px; }
 .practice-wait { grid-area: 1 / 1; z-index: 1; place-self: center; display: grid; justify-items: center; gap: .75rem; text-align: center; padding: 2rem 2.5rem; border-radius: var(--radius); background: var(--ground); }
 .practice-big { font: 700 clamp(2.4rem, 5vw, 4rem)/1 var(--display); }
 .practice-sub { color: var(--muted); font-size: 1.15rem; max-width: 38ch; min-height: 3.4rem; }
-.practice-hud { grid-area: 1 / 1; z-index: 1; align-self: start; justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin: 1rem; padding: .8rem .8rem .8rem 1.4rem; border-radius: 99px; background: var(--raised-2); }
+.practice-hud { grid-area: 1 / 1; z-index: 1; align-self: start; justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin: 1rem; padding: .8rem .8rem .8rem 1.4rem; border-radius: 34px; background: var(--raised-2); }
 .practice-time { font: 700 1.9rem/1 var(--display); font-variant-numeric: tabular-nums; min-width: 3.4ch; }
 .practice-heart { color: var(--artery-soft); font-variant-numeric: tabular-nums; min-width: 11.5rem; }
 .practice-side { grid-area: 1 / 2; z-index: 1; align-self: end; background: var(--ground); border-radius: var(--radius); padding-bottom: .5rem; }
@@ -340,7 +342,16 @@ a { color: var(--artery-soft); text-underline-offset: 3px; }
   .replay-chart { overflow-x: auto; }
   .replay-chart svg { min-width: 620px; }
 }
-@media (max-width: 520px) { .doors { grid-template-columns: 1fr; } }
+@media (max-width: 520px) {
+  .doors { grid-template-columns: 1fr; }
+  .practice-hud { margin: .5rem 0; padding-left: 1.1rem; }
+  .practice-heart { min-width: 9.5rem; }
+  .calm:not([data-step='result']) h1 { font-size: 1.35rem; }
+  .calm-main { min-height: 440px; }
+  .calm .nerves button { width: 42px; height: 42px; }
+  .calm:not([data-step='result']) .calm-sub { font-size: 1rem; margin: .6rem 0; }
+  .calm .nerves, .calm-length { margin-bottom: .8rem; }
+}
 
 /* Accuracy */
 .accuracy { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); max-width: 1360px; width: 100%; margin: 0 auto; align-items: start; padding-block: 1rem 2rem; }
