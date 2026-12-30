@@ -10,6 +10,7 @@ import { CalmView } from './ui/calm';
 import { DuoView } from './ui/duo';
 import { HowView } from './ui/how';
 import { MonitorView } from './ui/monitor';
+import { PracticeView } from './ui/practice';
 import { SampleBar } from './ui/sampleBar';
 import { WelcomeView } from './ui/welcome';
 
@@ -22,29 +23,34 @@ function boot(): void {
   const header = el(
     'header',
     'bar',
-    `<a class="brand" href="#monitor"><img src="./icon.svg" alt="" width="28" height="28" />Heartbeat Tracer</a>
+    `<a class="brand" href="#home"><img src="./icon.svg" alt="" width="28" height="28" />Heartbeat Tracer</a>
      <nav aria-label="Main"></nav>
      <button class="button quiet light" type="button" aria-label="Screen light" aria-pressed="false" hidden><span class="long">Screen light</span><span class="short">Light</span></button>
      <button class="button quiet stop" type="button" aria-label="Stop camera" hidden><span class="long">Stop camera</span><span class="short">Stop</span></button>`,
   );
   const main = el('main');
   const footer = el('footer', 'foot', '<p>Not a medical device.</p><p>Runs entirely on this device. No video or data is sent anywhere.<span class="saved" hidden> Works offline: turn off your Wi-Fi and try it.</span></p>');
-  const welcome = new WelcomeView(engine, () => route());
-  const sampleBar = new SampleBar(engine, () => {
-    engine.stop();
-    // The welcome page is where camera problems are explained.
-    if (location.hash === '#how') history.replaceState(null, '', '#monitor');
+  const welcome = new WelcomeView(engine, (page) => {
+    if (page) history.replaceState(null, '', `#${page}`);
     route();
-    void welcome.start();
+  });
+  const sampleBar = new SampleBar(engine, () => {
+    const page = location.hash.slice(1);
+    engine.stop();
+    // The home page is where camera problems are explained.
+    if (page === 'how') history.replaceState(null, '', '#home');
+    route();
+    void welcome.start('camera', page in pages && page !== 'how' ? page : 'calm');
   });
   const body = el('div', 'body');
   body.append(sampleBar.el, main);
   app.append(header, body, footer);
 
   const pages: Record<string, { label: string; view: View }> = {
-    monitor: { label: 'Monitor', view: new MonitorView(engine, stage) },
+    calm: { label: 'Before a test', view: new CalmView(engine, stage) },
+    practice: { label: 'Practice a talk', view: new PracticeView(engine, stage) },
     duo: { label: 'Two Hearts', view: new DuoView(engine, stage) },
-    calm: { label: 'Calm Before the Test', view: new CalmView(engine, stage) },
+    monitor: { label: 'Heart monitor', view: new MonitorView(engine, stage) },
     how: { label: 'How it works', view: new HowView(engine, () => route()) },
     accuracy: { label: 'Accuracy', view: new AccuracyView(engine, stage) },
   };
@@ -69,14 +75,15 @@ function boot(): void {
     route();
   });
   engine.onLost = (message) => {
+    if (location.hash === '#how') history.replaceState(null, '', '#home');
     route();
     welcome.say(message, true);
   };
 
   let current: View | null = null;
   function route(): void {
-    const id = location.hash.slice(1) in pages ? location.hash.slice(1) : 'monitor';
-    const next = engine.running || id === 'how' ? pages[id].view : welcome;
+    const id = location.hash.slice(1) in pages ? location.hash.slice(1) : 'home';
+    const next = id !== 'home' && (engine.running || id === 'how') ? pages[id].view : welcome;
     nav.hidden = stop.hidden = light.hidden = !engine.running;
     if (!engine.running) setLight(false);
     nav.querySelectorAll('a').forEach((a) => {

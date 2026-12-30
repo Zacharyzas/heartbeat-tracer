@@ -123,6 +123,11 @@ class SampleFace {
 export class SampleCamera {
   /** Heart rate of the first simulated person. The second is SECOND_OFFSET faster. */
   bpm = SAMPLE_BPM;
+  /** Moves the simulated heart rate over time (seconds since it was set), for sessions where a heart should change. */
+  private script: ((s: number) => number) | null = null;
+  private scriptFrom = 0;
+  /** Moves the mouth, for a simulated talk. */
+  talking = false;
   private readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
   private readonly faces = [new SampleFace(LOOKS[0])];
@@ -146,10 +151,19 @@ export class SampleCamera {
     clearInterval(this.timer);
   }
 
+  play(script: ((s: number) => number) | null): void {
+    this.script = script;
+    this.scriptFrom = performance.now() / 1000;
+  }
+
   /** One person or two. */
   show(count: 1 | 2): void {
     this.count = count;
     if (count === 2) this.faces[1] ??= new SampleFace(LOOKS[1]);
+  }
+
+  get scripted(): boolean {
+    return this.script !== null;
   }
 
   rateOf(person: number): number {
@@ -161,6 +175,7 @@ export class SampleCamera {
     const dt = Math.min(0.5, (now - this.last) / 1000);
     this.last = now;
     const t = now / 1000;
+    if (this.script) this.bpm = Math.min(130, Math.max(50, this.script(t - this.scriptFrom)));
     const { ctx } = this;
     ctx.fillStyle = BACKDROP;
     ctx.fillRect(0, 0, W, H);
@@ -173,6 +188,13 @@ export class SampleCamera {
       const k = this.count === 2 ? 0.86 : 1;
       const mid = this.count === 2 ? W * (i ? 0.27 : 0.73) : W / 2;
       ctx.drawImage(this.faces[i].canvas, mid - (FACE * k) / 2 + x, H - TALL * k + 6 + y, FACE * k, TALL * k);
+      if (this.talking && i === 0) {
+        const open = Math.max(0, 0.5 + 0.4 * w(2.7, 0) + 0.4 * w(4.3, 1)) * Math.max(0, Math.min(1, 1.2 + 1.6 * w(0.19, 0)));
+        ctx.fillStyle = 'rgb(58,24,26)';
+        ctx.beginPath();
+        ctx.ellipse(mid + x, H - TALL * k + 6 + y + 303 * k, 25 * k, 1 + 9 * k * open, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 }

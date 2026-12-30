@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { compare, seat } from '../src/duo';
+import { change, compare, seat } from '../src/duo';
 
 const at = (x: number, w = 100) => ({ x, y: 100, w });
 
@@ -31,4 +31,10 @@ it('compares hearts in plain words', () => {
   expect(compare(72.4, 71.6, 'Ana', 'Ben')).toBe('Your hearts are beating at the same speed.');
   expect(compare(72, 74, 'Ana', 'Ben')).toBe('Nearly the same: 2 BPM apart.');
   expect(compare(72, 86, 'Ana', 'Ben')).toBe('Ben’s heart is 14 BPM faster.');
+});
+
+it('says what breathing together did to each heart', () => {
+  expect(change('Maya', 90, 82.4)).toBe('Maya: 8 BPM slower.');
+  expect(change('Maya', 80, 81)).toBe('Maya: steady.');
+  expect(change('Maya', 80, null)).toContain('no clear reading');
 });

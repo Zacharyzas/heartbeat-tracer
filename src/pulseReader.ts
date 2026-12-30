@@ -131,7 +131,7 @@ export class PulseReader {
       this.publish('good', r.bpm);
       if (advice) this.reading.hint = COPY[advice].hint;
       this.good.push({ t, bpm: r.bpm });
-      if (this.good.length > 400) this.good.shift();
+      if (this.good.length > 1200) this.good.shift();
       this.anchorBeat(r.bpm);
     } else if (problem) this.publish(problem);
     else this.publish(t - (this.measuringSince ?? t) < 18 ? 'measuring' : 'weak');

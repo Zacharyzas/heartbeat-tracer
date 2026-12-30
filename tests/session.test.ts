@@ -15,4 +15,7 @@ it('describes the result honestly', () => {
   expect(verdict(70, 78).title).toContain('rose by 8');
   expect(verdict(70, null).text).toContain('no clean ending reading');
   expect(verdict(null, null).text).toContain('no clean reading');
+  expect(verdict(82, 75, 4, 2).text).toContain('less nervous');
+  expect(verdict(82, 75, 2, 4).text).not.toContain('less nervous');
+  expect(verdict(75, 75, 4, 2).title).toContain('less nervous');
 });

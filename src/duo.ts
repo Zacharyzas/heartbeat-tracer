@@ -70,3 +70,10 @@ export function compare(a: number, b: number, nameA: string, nameB: string): str
   if (Math.abs(d) <= 3) return `Nearly the same: ${Math.abs(d)} BPM apart.`;
   return `${d > 0 ? nameA : nameB}’s heart is ${Math.abs(d)} BPM faster.`;
 }
+
+/** What a minute of breathing did to one heart. Small changes are within the margin of a webcam reading. */
+export function change(name: string, before: number | null, after: number | null): string {
+  if (before === null || after === null) return `${name}: no clear reading at the end.`;
+  const d = Math.round(after) - Math.round(before);
+  return Math.abs(d) < 2 ? `${name}: steady.` : `${name}: ${Math.abs(d)} BPM ${d < 0 ? 'slower' : 'faster'}.`;
+}

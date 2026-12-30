@@ -2,7 +2,7 @@
 const blob = (x: number, y: number, cx: number, cy: number, sx: number, sy: number) =>
   Math.exp(-(((x - cx) / sx) ** 2) - ((y - cy) / sy) ** 2);
 
-function relief(x: number, y: number): number {
+export function relief(x: number, y: number): number {
   const jaw = y > 0 ? 1 - 0.3 * y * y : 1;
   const r = (x / (0.66 * jaw)) ** 2 + (y / 0.95) ** 2;
   if (r >= 1.25) return 0;
